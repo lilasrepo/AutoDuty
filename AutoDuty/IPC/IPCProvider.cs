@@ -1,5 +1,6 @@
 ﻿using AutoDuty.Helpers;
 using ECommons.EzIpcManager;
+using AutoDuty.Logging;
 // ReSharper disable UnusedMember.Global
 #pragma warning disable CA1822
 
@@ -8,6 +9,7 @@ using ECommons.EzIpcManager;
 namespace AutoDuty.IPC
 {
     using System.Collections.Generic;
+    using Configurations;
     using ECommons.DalamudServices;
     using Newtonsoft.Json.Linq;
 
@@ -22,21 +24,21 @@ namespace AutoDuty.IPC
         [EzIPC] 
         public void SetConfig(string config, object setting)
         {
-            Svc.Log.Debug("Config called with: " + setting.GetType().FullName);
+            ADLogging.Debug("Config called with: " + setting.GetType().FullName);
             switch (setting)
             {
                 case string s:
                     ConfigHelper.ModifyConfig(config, s);
                     break;
                 case JArray js:
-                    Svc.Log.Warning("JArray converted to: " + string.Join(" | ", js.ToObject<string[]>()));
+                    ADLogging.Warning("JArray converted to: " + string.Join(" | ", js.ToObject<string[]>()));
                     ConfigHelper.ModifyConfig(config, js.ToObject<string[]>() ?? []);
                     break;
                 case string[] ss:
                     ConfigHelper.ModifyConfig(config, ss);
                     break;
                 default:
-                    Svc.Log.Warning("setting has to be string or string[]");
+                    ADLogging.Warning("setting has to be string or string[]");
                     break;
             }
         }
@@ -52,7 +54,7 @@ namespace AutoDuty.IPC
             };
             if (dict is null)
             {
-                Svc.Log.Warning("Expected Dictionary<string, string>");
+                ADLogging.Warning("Expected Dictionary<string, string>");
                 return false;
             }
             return ConfigOverrideHelper.Push(dict);
@@ -71,9 +73,15 @@ namespace AutoDuty.IPC
         [EzIPC] public bool IsLooping()                        => Plugin.States.HasFlag(PluginState.Looping);
         [EzIPC] public bool IsStopped()                        => Plugin.Stage == Stage.Stopped;
         [EzIPC] public bool ContentHasPath(uint territoryType) => ContentPathsManager.DictionaryPaths.ContainsKey(territoryType);
-        
-        //Added in IPC for SetLevelingMode to allow other addons to set the leveling mode.
         [EzIPC] public void SetLevelingMode(int mode) => Plugin.LevelingModeEnum = (LevelingMode)mode;
+        [EzIPC] public void PluginConfig(string name, bool enable) => ConfigurationMain.Instance.ActivatePluginProfile(name, enable);
+        [EzIPC] public void RunForPlugin(string pluginName, uint territoryType, int loops = 0, bool bareMode = false)
+        {
+            Configuration.Meta.AutoDutyModeEnum = AutoDutyMode.Looping;
+            Plugin.currentlyActivePluginConfig  = pluginName;
+            this.PluginConfig(pluginName, true);
+            Plugin.Run(territoryType, loops, startFromZero: true, bareMode: bareMode);
+        }
 
         //Callback for Wrath Combo Lease Cancel
         [EzIPC] public void WrathComboCallback(int reason, string s) => Wrath_IPCSubscriber.CancelActions(reason, s);

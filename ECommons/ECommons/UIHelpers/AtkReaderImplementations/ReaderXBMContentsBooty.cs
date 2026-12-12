@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.Text.SeStringHandling;
+﻿using ECommons.StringHelpers;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,15 +8,15 @@ namespace ECommons.UIHelpers.AtkReaderImplementations;
 public unsafe class ReaderXBMContentsBooty(AtkUnitBase* UnitBase, int BeginOffset = 0) : AtkReader(UnitBase, BeginOffset)
 {
     public string CoinsString => ReadString(2);
-    public uint Coins => uint.TryParse(CoinsString.Replace(",", ""), out var value) ? value : 0u;
+    public int    Coins       => DigitParsers.FirstNumber(CoinsString.Replace(",", ""));
 
     public string LootCoinsString => ReadString(4);
-    public uint   LootCoins       => uint.TryParse(LootCoinsString.Replace(",", ""), out var value) ? value : 0u;
+    public int    LootCoins       => DigitParsers.FirstNumber(LootCoinsString.Replace(",", ""));
     public bool   LootCoinsTaken  => ReadBool(5) ?? false;
 
     private const int LootOffset = 9;
     private const int LootEntrySize = 5;
-    public List<LootChoice> LootChoices => Loop<LootChoice>(LootOffset, LootEntrySize, 3);
+    public List<LootChoice> LootChoices => Loop<LootChoice>(LootOffset, LootEntrySize, 4);
 
     public class LootChoice(nint UnitBasePtr, int BeginOffset = 0) : AtkReader(UnitBasePtr, BeginOffset)
     {

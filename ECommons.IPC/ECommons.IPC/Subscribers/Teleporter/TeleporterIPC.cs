@@ -25,5 +25,5 @@ public sealed class TeleporterIPC : IPCBase
         public delegate bool Teleport(uint aetheryteId, byte subAetheryteId);
     }
 
-    [EzIPC("Teleport", false)] public Func<uint, byte, bool> Teleport{get; private set;}
+    [EzIPC("Teleport", false)] public Teleport Teleport{get; private set;}
 }

@@ -2,6 +2,7 @@
 using Dalamud.Utility;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using AutoDuty.Logging;
 
 namespace AutoDuty.Helpers
 {
@@ -60,7 +61,7 @@ namespace AutoDuty.Helpers
                 {
                     bool nonColoredSet = false;
 
-                    //Svc.Log.Debug(string.Join(" | ", regex.Groups.Values.Select(g=> g.Value)));
+                    //ADLogging.Debug(string.Join(" | ", regex.Groups.Values.Select(g=> g.Value)));
 
                     string nonColored = regex.Groups[1].Value;
                     if (!nonColored.IsNullOrEmpty())
@@ -71,7 +72,7 @@ namespace AutoDuty.Helpers
                         first = false;
                         ImGui.Text(nonColored);
                         nonColoredSet = true;
-                        //Svc.Log.Debug("non colored: " + nonColored);
+                        //ADLogging.Debug("non colored: " + nonColored);
                     }
 
                     string colorText   = regex.Groups[2].Value;
@@ -98,7 +99,7 @@ namespace AutoDuty.Helpers
 
                                         Vector4 color = new(r, g, b, a);
                                         ImGui.TextColored(color, coloredText);
-                                        //Svc.Log.Debug("colored: " + coloredText + " in: " + color);
+                                        //ADLogging.Debug("colored: " + coloredText + " in: " + color);
                                     }
                     }
 
@@ -135,6 +136,34 @@ namespace AutoDuty.Helpers
             ImGui.SetItemAllowOverlap();
             ImGui.Text(icon.ToIconString());
             ImGui.SameLine();
+        }
+
+        internal static void HelpMarker(string text, FontAwesomeIcon icon = FontAwesomeIcon.InfoCircle, Vector4? color = null)
+        {
+            using var col = ImRaii.PushColor(ImGuiCol.TextDisabled, color ?? default, color.HasValue); // porting-note(api13): no nullable-Vector4 PushColor overload
+            ImGui.SameLine();
+
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+                ImGui.TextDisabled(icon.ToIconString());
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                using (ImRaii.Tooltip())
+                {
+                    using (ImRaii.TextWrapPos(ImGui.GetFontSize() * 35.0f))
+                        ImGui.Text(text);
+                }
+        }
+
+        public static Vector4 GetRandomColor(this string input)
+        {
+            uint hash = 5381;
+            foreach (char c in input)
+                hash = (hash << 5) + hash + c;
+            float hue = hash % 360 / 360.0f;
+
+            float r = 0, g = 0, b = 0;
+            ImGui.ColorConvertHSVtoRGB(hue, 0.7f, 0.9f, ref r, ref g, ref b);
+            return new Vector4(r, g, b, 1.0f);
         }
 
         internal static EndUnconditionally RequiresPlugin(ExternalPlugin plugins, string id, string? message = null, bool inline = false, bool write = true)
@@ -202,6 +231,50 @@ namespace AutoDuty.Helpers
             }
         }
 
+
+        /// <summary>
+        /// Compute the distance between two strings.
+        /// </summary>
+        public static int ComputeLevenshteinDistance(string s, string t)
+        {
+            int    n = s.Length;
+            int    m = t.Length;
+            int[,] d = new int[n + 1, m + 1];
+
+            // Step 1
+            if (n == 0)
+                return m;
+
+            if (m == 0)
+                return n;
+
+            // Step 2
+            for (int i = 0; i <= n; d[i, 0] = i++)
+            {
+            }
+
+            for (int j = 0; j <= m; d[0, j] = j++)
+            {
+            }
+
+            // Step 3
+            for (int i = 1; i <= n; i++)
+            {
+                //Step 4
+                for (int j = 1; j <= m; j++)
+                {
+                    // Step 5
+                    int cost = (t[j - 1] == s[i - 1]) ? 0 : 1;
+
+                    // Step 6
+                    d[i, j] = Math.Min(
+                                       Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
+                                       d[i - 1, j - 1] + cost);
+                }
+            }
+            // Step 7
+            return d[n, m];
+        }
     }
 
     public static class DateWidget
@@ -255,7 +328,7 @@ namespace AutoDuty.Helpers
                     needsRefresh = false;
                     currentMin   = minimal;
                     currentMax   = maximum;
-                    Svc.Log.Warning("I give up..");
+                    ADLogging.Warning("I give up..");
                 }
             } while (needsRefresh);
 

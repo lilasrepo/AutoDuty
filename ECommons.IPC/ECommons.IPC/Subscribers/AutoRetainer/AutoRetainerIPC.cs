@@ -1,5 +1,6 @@
-using ECommons.EzIpcManager;
+﻿using ECommons.EzIpcManager;
 using System;
+using System.Collections.Generic;
 using static ECommons.IPC.Subscribers.AutoRetainer.AutoRetainerIPC.Delegates;
 
 namespace ECommons.IPC.Subscribers.AutoRetainer;
@@ -26,10 +27,6 @@ public sealed class AutoRetainerIPC : IPCBase
     [EzIPC("PluginState.AbortAllTasks")] public Action AbortAllTasks { get; private set; }
     [EzIPC("PluginState.DisableAllFunctions")] public Action DisableAllFunctions { get; private set; }
     [EzIPC("PluginState.EnableMultiMode")] public Action EnableMultiMode { get; private set; }
-    // gap-fill 2026-08-30: upstream AutoDuty now calls EnableSingleMultiMode; the vendored
-    // ECommons.IPC predates it. Copied verbatim from the Splatoon donor tree. EzIPC binds
-    // lazily, so an AutoRetainer without this channel simply leaves it unbound.
-    [EzIPC("PluginState.EnableSingleMultiMode")] public Action<MultiModeType?> EnableSingleMultiMode { get; private set; }
     [EzIPC("PluginState.IsBusy")] public Func<bool> IsBusy { get; private set; }
     [EzIPC("PluginState.GetInventoryFreeSlotCount")] public Func<int> GetInventoryFreeSlotCount { get; private set; }
     [EzIPC("PluginState.EnqueueHET")] public Action<bool, bool> EnqueueHET { get; private set; }
@@ -37,6 +34,10 @@ public sealed class AutoRetainerIPC : IPCBase
     [EzIPC("PluginState.GetMultiModeStatus")] public Func<bool> GetMultiModeStatus { get; private set; }
     [EzIPC("PluginState.GetClosestRetainerVentureSecondsRemaining")] public Func<ulong, long?> GetClosestRetainerVentureSecondsRemaining { get; private set; }
     [EzIPC("PluginState.AreAnyRetainersAvailableForCurrentChara")] public Func<bool> AreAnyRetainersAvailableForCurrentChara { get; private set; }
-    [EzIPC("PluginState.AreAnyEnabledVesselsNotDeployed")] public Func<ulong, bool?> AreAnyEnabledVesselsNotDeployed { get; private set; }
-    [EzIPC("PluginState.AreAnyEnabledVesselsReady")] public Func<ulong, bool?> AreAnyEnabledVesselsReady { get; private set; }
+    [EzIPC("PluginState.AreAnyEnabledVesselsNotDeployed")] public AreAnyEnabledVesselsNotDeployed AreAnyEnabledVesselsNotDeployed { get; private set; }
+    [EzIPC("PluginState.AreAnyEnabledVesselsReady")] public AreAnyEnabledVesselsReady AreAnyEnabledVesselsReady { get; private set; }
+    /// <summary>
+    /// When argument is set to null, user's choice from AR is used
+    /// </summary>
+    [EzIPC("PluginState.EnableSingleMultiMode")] public Action<MultiModeType?> EnableSingleMultiMode { get; private set; }
 }

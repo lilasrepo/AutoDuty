@@ -26,13 +26,16 @@ using ECommons.Throttlers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
-using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Serilog.Events;
 using System.Diagnostics;
 using System.Numerics;
 
 namespace AutoDuty;
-
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using Configurations;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Enums;
@@ -44,16 +47,11 @@ using ECommons.EzIpcManager;
 using ECommons.IPC.Subscribers;
 using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
-using Lumina.Excel.Sheets;
+using Logging;
 using Multibox;
 using Pictomancy;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text.RegularExpressions;
 using static Data.Classes;
+using ClassJob = Lumina.Excel.Sheets.ClassJob;
 using TaskManager = ECommons.Automation.NeoTaskManager.TaskManager;
 
 // TODO:
@@ -133,6 +131,7 @@ public sealed class AutoDuty : IDalamudPlugin
     internal readonly WindowSystem           windowSystem = new("AutoDuty");
 
     internal DateTime runStartTime = DateTime.UnixEpoch;
+    public   string?  currentlyActivePluginConfig;
 
     public   int   Version { get; set; }
     internal Stage previousStage = Stage.Stopped;
@@ -199,7 +198,7 @@ public sealed class AutoDuty : IDalamudPlugin
                 ConfigurationProfileV2.Save();
             }
 
-            Svc.Log.Debug($"Stage from {field.ToCustomString()} to {value.ToCustomString()}");
+            ADLogging.Debug($"Stage from {field.ToCustomString()} to {value.ToCustomString()}");
             field = value;
         }
     } = Stage.Stopped;
@@ -211,7 +210,7 @@ public sealed class AutoDuty : IDalamudPlugin
         {
             if (value != LevelingMode.None)
             {
-                Svc.Log.Debug($"Setting Leveling mode to {value}");
+                ADLogging.Debug($"Setting Leveling mode to {value}");
                 Content? duty = LevelingHelper.SelectHighestLevelingRelevantDuty(value);
 
                 if (duty != null)
@@ -220,7 +219,7 @@ public sealed class AutoDuty : IDalamudPlugin
                     MainTab.DutySelected      = ContentPathsManager.DictionaryPaths[duty.TerritoryType];
                     this.CurrentTerritoryContent = duty;
                     MainTab.DutySelected.SelectPath(out this.currentPath);
-                    Svc.Log.Debug($"Leveling Mode: Setting duty to {duty.Name}");
+                    ADLogging.Debug($"Leveling Mode: Setting duty to {duty.Name}");
                 }
                 else
                 {
@@ -228,7 +227,7 @@ public sealed class AutoDuty : IDalamudPlugin
                     this.mainListClicked         = false;
                     this.CurrentTerritoryContent = null;
                     this.levelingModeEnum        = LevelingMode.None;
-                    Svc.Log.Debug($"Leveling Mode: No appropriate leveling duty found");
+                    ADLogging.Debug($"Leveling Mode: No appropriate leveling duty found");
                 }
             }
             else
@@ -261,15 +260,15 @@ public sealed class AutoDuty : IDalamudPlugin
         }
     } = PluginState.None;
 
-    internal int           indexer         = -1;
-    internal bool          mainListClicked = false;
-    internal IBattleChara? bossObject;
+    internal int  indexer         = -1;
+    internal bool mainListClicked = false;
 
     internal static IGameObject? ClosestObject => 
         Svc.Objects.Where(o => o.IsTargetable && o.ObjectKind.EqualsAny(ObjectKind.EventObj, ObjectKind.BattleNpc)).
             OrderBy(ObjectHelper.GetDistanceToPlayer).TryGetFirst(out IGameObject gameObject) ? gameObject : null;
     internal readonly OverrideCamera           overrideCamera = null!;
     internal          MainWindow               MainWindow { get; init; } = null!;
+    internal          CrucibleBoardWindow      CrucibleBoardWindow { get; init; } = null!;
     internal          Overlay                  Overlay    { get; init; } = null!;
     internal static   bool                     InDungeon  => ContentHelper.DictionaryContent.ContainsKey(Svc.ClientState.TerritoryType);
 
@@ -301,7 +300,7 @@ public sealed class AutoDuty : IDalamudPlugin
     private         DateTime       lastRotationSetTime    = DateTime.MinValue;
     public readonly bool           isDev;
 
-    private readonly (string[], string, Action<string[]>)[] commands = null!;
+    private readonly (string[] keywords, string description, Action<string[]> action)[] commands = null!;
 
     public DutyDataTemporary? DutyData { get; set; } = new();
 
@@ -330,7 +329,7 @@ public sealed class AutoDuty : IDalamudPlugin
             this.assemblyDirectoryInfo = this.assemblyFileInfo.Directory;
 
             this.Version = 
-                ((PluginInterface.IsDev     ? new Version(0,0,0, 356) :
+                ((PluginInterface.IsDev     ? new Version(0,0,0, 402) :
                   PluginInterface.IsTesting ? PluginInterface.Manifest.TestingAssemblyVersion ?? PluginInterface.Manifest.AssemblyVersion : PluginInterface.Manifest.AssemblyVersion)!).Revision;
 
             if (!this.configDirectory.Exists)
@@ -368,6 +367,8 @@ public sealed class AutoDuty : IDalamudPlugin
             this.MainWindow       = new MainWindow();
             this.windowSystem.AddWindow(this.MainWindow);
             this.windowSystem.AddWindow(this.Overlay);
+            this.CrucibleBoardWindow = new CrucibleBoardWindow();
+            this.windowSystem.AddWindow(this.CrucibleBoardWindow);
 
             if (Svc.ClientState.IsLoggedIn) 
                 this.ClientStateOnLogin();
@@ -388,6 +389,7 @@ public sealed class AutoDuty : IDalamudPlugin
                 (["start"], "starts autoduty when in a Duty", _ => this.Run(Svc.ClientState.TerritoryType, 1)),
                 (["stop"], "stops everything", _ => Plugin.Stage = Stage.Stopped),
                 (["pause"], "pause route", _ => Plugin.Stage     = Stage.Paused),
+                (["board"], "opens the Crucible board map", _ => this.CrucibleBoardWindow.Toggle()),
                 (["resume"], "resume route", _ =>
                                              {
                                                  if (Plugin.Stage == Stage.Paused)
@@ -464,13 +466,13 @@ public sealed class AutoDuty : IDalamudPlugin
                                                                               {
                                                                                   if (argsArray.Length < 2)
                                                                                   {
-                                                                                      Svc.Log.Info($"{failPreMessage}Argument count must be at least 3, you inputted {argsArray.Length - 1}{failPostMessageLev}");
+                                                                                      ADLogging.Info($"{failPreMessage}Argument count must be at least 3, you inputted {argsArray.Length - 1}{failPostMessageLev}");
                                                                                       return;
                                                                                   }
 
                                                                                   if (!int.TryParse(argsArray[1], out int loopTimesLev))
                                                                                   {
-                                                                                      Svc.Log.Info($"{failPreMessage}Argument 1 must be an integer, you inputted {argsArray[3]}{failPostMessageLev}");
+                                                                                      ADLogging.Info($"{failPreMessage}Argument 1 must be an integer, you inputted {argsArray[3]}{failPostMessageLev}");
                                                                                       return;
                                                                                   }
 
@@ -483,31 +485,31 @@ public sealed class AutoDuty : IDalamudPlugin
 
                                                                               if (argsArray.Length < 4)
                                                                               {
-                                                                                  Svc.Log.Info($"{failPreMessage}Argument count must be at least 3, you inputted {argsArray.Length - 1}{failPostMessage}");
+                                                                                  ADLogging.Info($"{failPreMessage}Argument count must be at least 3, you inputted {argsArray.Length - 1}{failPostMessage}");
                                                                                   return;
                                                                               }
 
                                                                               if (!Enum.TryParse(argsArray[1], true, out DutyMode dutyMode))
                                                                               {
-                                                                                  Svc.Log.Info($"{failPreMessage}Argument 1 must be a DutyMode enum Type, you inputted {argsArray[1]}{failPostMessage}");
+                                                                                  ADLogging.Info($"{failPreMessage}Argument 1 must be a DutyMode enum Type, you inputted {argsArray[1]}{failPostMessage}");
                                                                                   return;
                                                                               }
 
                                                                               if (!uint.TryParse(argsArray[2], out uint territoryType))
                                                                               {
-                                                                                  Svc.Log.Info($"{failPreMessage}Argument 2 must be an unsigned integer, you inputted {argsArray[2]}{failPostMessage}");
+                                                                                  ADLogging.Info($"{failPreMessage}Argument 2 must be an unsigned integer, you inputted {argsArray[2]}{failPostMessage}");
                                                                                   return;
                                                                               }
 
                                                                               if (!int.TryParse(argsArray[3], out int loopTimes))
                                                                               {
-                                                                                  Svc.Log.Info($"{failPreMessage}Argument 3 must be an integer, you inputted {argsArray[3]}{failPostMessage}");
+                                                                                  ADLogging.Info($"{failPreMessage}Argument 3 must be an integer, you inputted {argsArray[3]}{failPostMessage}");
                                                                                   return;
                                                                               }
 
                                                                               if (!ContentHelper.DictionaryContent.TryGetValue(territoryType, out Content? content))
                                                                               {
-                                                                                  Svc.Log.Info($"{failPreMessage}Argument 2 value was not in our ContentList or has no Path, you inputted {argsArray[2]}{failPostMessage}");
+                                                                                  ADLogging.Info($"{failPreMessage}Argument 2 value was not in our ContentList or has no Path, you inputted {argsArray[2]}{failPostMessage}");
                                                                                   return;
                                                                               }
 
@@ -529,7 +531,7 @@ public sealed class AutoDuty : IDalamudPlugin
                                                                                                                     (InventoryHelper.CurrentItemLevel < content.ItemLevelRequired ?
                                                                                                                          $"Your iLvl({InventoryHelper.CurrentItemLevel}) is less than {content.ItemLevelRequired}" :
                                                                                                                          "Your trust party is not of correct levels")));
-                                                                                  Svc.Log.Info($"Unable to run {content.Name}, {failReason} {content.CanTrustRun()}");
+                                                                                  ADLogging.Info($"Unable to run {content.Name}, {failReason} {content.CanTrustRun()}");
                                                                                   return;
                                                                               }
 
@@ -545,8 +547,8 @@ public sealed class AutoDuty : IDalamudPlugin
                                                                                       else
                                                                                           obj = ObjectHelper.GetObjectByName(Svc.Targets.Target?.Name.TextValue ?? "");
 
-                                                                                      Svc.Log.Info($"{obj?.DataId}");
-                                                                                      ImGui.SetClipboardText($"{obj?.DataId}");
+                                                                                      ADLogging.Info($"{obj?.BaseId}");
+                                                                                      ImGui.SetClipboardText($"{obj?.BaseId}");
                                                                                   }),
                 (["leveling"], "Enables leveling mode (0 = disabled)", argsArray =>
                                                                        {
@@ -588,7 +590,7 @@ public sealed class AutoDuty : IDalamudPlugin
         }
         catch (Exception e)
         {
-            Svc.Log.Info($"Failed loading plugin\n{e}");
+            ADLogging.Info($"Failed loading plugin\n{e}");
         }
     }
 
@@ -606,18 +608,14 @@ public sealed class AutoDuty : IDalamudPlugin
         string[] argsArray = matches.Count > 0 ? [..matches] : [string.Empty];
         string check = argsArray[0];
 
-        Svc.Log.Debug("command with: " + args);
+        ADLogging.Debug("command with: " + args);
 
-        foreach ((string[] keywords, _, Action<string[]> action) in this.commands)
-            if (keywords.Any(key => check.StartsWith(key)))
-            {
-                Svc.Log.Debug("Activating command: " + string.Join(" / ", keywords));
-                action(argsArray);
-                return;
-            }
 
         switch (argsArray[0])
         {
+            case "":
+                this.OpenMainUI();
+                break;
             case "moveto":
                 string[] argss = args.Replace("moveto ", "").Split("|");
                 string[] vs    = argss[1].Split(", ");
@@ -640,11 +638,11 @@ public sealed class AutoDuty : IDalamudPlugin
                 {
                     try
                     {
-                        Svc.Log.Info(info());
+                        ADLogging.Info(info());
                     }
                     catch (Exception ex)
                     {
-                        Svc.Log.Info($": {ex}");
+                        ADLogging.Info($": {ex}");
                     }
                 }
 
@@ -695,7 +693,9 @@ public sealed class AutoDuty : IDalamudPlugin
                 PrintInfo(() => $"IsReadyToDraw: {gObj->IsReadyToDraw()}");
                 break;
             default:
-                this.OpenMainUI();
+                (string[] keywords, string __, Action<string[]> action) cmd = this.commands.OrderBy(cmd => cmd.keywords.Min(key => ImGuiHelper.ComputeLevenshteinDistance(key, check))).First();
+                ADLogging.Debug("Executing " + string.Join(", ", cmd.keywords));
+                cmd.action(argsArray);
                 break;
         }
     }
@@ -795,7 +795,7 @@ public sealed class AutoDuty : IDalamudPlugin
             if (ConfigurationMain.Instance.dutyCountSinceReset.TryAdd(Player.CID, 0))
             {
                 ConfigurationMain.Instance.dutyCountResetDate = TimeHelper.GetNextDateTimeForHour(8);
-                Svc.Log.Debug($"[DutyCount] Added {Player.CID} and set date to {TimeHelper.GetNextDateTimeForHour(8)}");
+                ADLogging.Debug($"[DutyCount] Added {Player.CID} and set date to {TimeHelper.GetNextDateTimeForHour(8)}");
             }
 
             ConfigurationMain.Instance.dutyCountSinceReset[Player.CID]++;
@@ -806,7 +806,7 @@ public sealed class AutoDuty : IDalamudPlugin
     private void DutyState_DutyRecommenced(object? sender, ushort territoryType) => this.dutyState = DutyState.DutyRecommenced;
     private void DutyState_DutyCompleted(object? sender, ushort territoryType)
     {
-        Svc.Log.Warning("Duty Done");
+        ADLogging.Warning("Duty Done");
         this.dutyState = DutyState.DutyComplete;
         if(this.States is not (PluginState.None or PluginState.Paused))
         {
@@ -871,35 +871,20 @@ public sealed class AutoDuty : IDalamudPlugin
                     MultiboxUtility.Server.SendPath();
             }
 
-            //Svc.Log.Info($"Loading Path: {CurrentPath} {ListBoxPOSText.Count}");
+            //ADLogging.Info($"Loading Path: {CurrentPath} {ListBoxPOSText.Count}");
         }
         catch (Exception e)
         {
-            Svc.Log.Error(e.ToString());
+            ADLogging.Error(e.ToString());
             //throw;
         }
     }
-
-    private unsafe bool StopLoop =>
-        Configuration.Loop.Termination.Enabled &&
-        (this.CurrentTerritoryContent == null                                                                     ||
-         (Configuration.Loop.Termination.StopLevel      && Player.Level                             >= Configuration.Loop.Termination.StopLevelInt) ||
-         (Configuration.Loop.Termination.StopNoRestedXP && AgentHUD.Instance()->ExpRestedExperience == 0)                          ||
-         (Configuration.Loop.Termination.TerminationBLUSpellsEnabled && (Configuration.Loop.Termination.TerminationBLUSpellsAll ?
-                                                            Configuration.Loop.Termination.TerminationBLUSpells.All(BLUHelper.SpellUnlocked) :
-                                                            Configuration.Loop.Termination.TerminationBLUSpells.Any(BLUHelper.SpellUnlocked))) ||
-         (Configuration.Loop.Termination.StopItemQty && (Configuration.Loop.Termination.StopItemAll ?
-                                            Configuration.Loop.Termination.StopItemQtyItemDictionary.All(x => InventoryManager.Instance()->GetInventoryItemCount(x.Key) >= x.Value.Value) :
-                                            Configuration.Loop.Termination.StopItemQtyItemDictionary.Any(x => InventoryManager.Instance()->GetInventoryItemCount(x.Key) >= x.Value.Value))) ||
-         (Configuration.Loop.Termination.StopWhenDutyGathered && GlamourLog_IPCSubscriber.AllStoredFromDungeon(Plugin.CurrentTerritoryContent.TerritoryType)) ||
-         (Configuration.Loop.Termination.TerminationInventoryFree && Configuration.Loop.Termination.TerminationInventoryFreeSlots >= InventoryHelper.SlotsFree) ||
-         (Configuration.Loop.Termination.TerminationiLvl && InventoryHelper.CurrentItemLevel >= Configuration.Loop.Termination.TerminationiLvlInt));
 
     private void TrustLeveling()
     {
         if (this.TrustLevelingEnabled && TrustHelper.Members.Any(tm => tm.Value.Level < tm.Value.LevelCap))
         {
-            this.taskManager.Enqueue(() => Svc.Log.Debug($"Trust Leveling Enabled"),                     "TrustLeveling-Debug");
+            this.taskManager.Enqueue(() => ADLogging.Debug($"Trust Leveling Enabled"),                     "TrustLeveling-Debug");
             this.taskManager.Enqueue(() => TrustHelper.ClearCachedLevels(this.CurrentTerritoryContent!), "TrustLeveling-ClearCachedLevels");
             this.taskManager.Enqueue(() => TrustHelper.GetLevels(this.CurrentTerritoryContent),          "TrustLeveling-GetLevels");
             this.taskManager.EnqueueDelay(50);
@@ -928,7 +913,7 @@ public sealed class AutoDuty : IDalamudPlugin
         if (this.Stage is Stage.Stopped or Stage.Paused)
             return;
 
-        Svc.Log.Debug($"ClientState_TerritoryChanged: t={t}");
+        ADLogging.Debug($"ClientState_TerritoryChanged: t={t}");
 
         this.currentTerritoryType = t;
         this.mainListClicked      = false;
@@ -944,7 +929,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
         if (!this.States.HasFlag(PluginState.Looping) || GCTurninHelper.State == ActionState.Running || RepairHelper.State == ActionState.Running || GotoHelper.State == ActionState.Running || GotoInnHelper.State == ActionState.Running || GotoBarracksHelper.State == ActionState.Running || GotoHousingHelper.State == ActionState.Running || this.CurrentTerritoryContent == null)
         {
-            Svc.Log.Debug("We Changed Territories but are doing after loop actions or not running at all or in a Territory not supported by AutoDuty");
+            ADLogging.Debug("We Changed Territories but are doing after loop actions or not running at all or in a Territory not supported by AutoDuty");
             return;
         }
 
@@ -961,7 +946,7 @@ public sealed class AutoDuty : IDalamudPlugin
             if (this.currentLoop < Configuration.Meta.LoopTimes || Configuration.Meta.AutoDutyModeEnum == AutoDutyMode.Playlist)
             {
                 this.taskManager.Abort();
-                this.taskManager.Enqueue(() => Svc.Log.Debug($"Loop {this.currentLoop} of {Configuration.Meta.LoopTimes}"), "Loop-Debug");
+                this.taskManager.Enqueue(() => ADLogging.Debug($"Loop {this.currentLoop} of {Configuration.Meta.LoopTimes}"), "Loop-Debug");
                 this.taskManager.Enqueue(() => { this.Stage  =  Stage.Looping; },                                           "Loop-SetStage=99");
                 this.taskManager.Enqueue(() => { this.States &= ~PluginState.Navigating; },                                 "Loop-RemoveNavigationState");
                 this.taskManager.Enqueue(() => PlayerHelper.IsReady,                                                        "Loop-WaitPlayerReady", new TaskManagerConfiguration(int.MaxValue));
@@ -970,9 +955,9 @@ public sealed class AutoDuty : IDalamudPlugin
 
                 this.taskManager.Enqueue(() =>
                                          {
-                                             if (this.StopLoop)
+                                             if (Configuration.Loop.Termination.ShouldStop)
                                              {
-                                                 this.taskManager.Enqueue(() => Svc.Log.Info($"Loop Stop Condition Encountered, Stopping Loop"));
+                                                 this.taskManager.Enqueue(() => ADLogging.Info($"Loop Stop Condition Encountered, Stopping Loop"));
                                                  this.LoopTasks(false, Configuration is { Loop.Between: { Enabled: true, ExecuteLastLoop: true }});
                                              }
                                              else
@@ -984,10 +969,10 @@ public sealed class AutoDuty : IDalamudPlugin
             }
             else
             {
-                this.taskManager.Enqueue(() => Svc.Log.Debug($"Loops Done"), "Loop-Debug");
+                this.taskManager.Enqueue(() => ADLogging.Debug($"Loops Done"), "Loop-Debug");
                 this.taskManager.Enqueue(() => { this.States &= ~PluginState.Navigating; }, "Loop-RemoveNavigationState");
                 this.taskManager.Enqueue(() => PlayerHelper.IsReady, "Loop-WaitPlayerReady", new TaskManagerConfiguration(timeLimitMS: int.MaxValue));
-                this.taskManager.Enqueue(() => Svc.Log.Debug($"Loop {this.currentLoop} == {Configuration.Meta.LoopTimes} we are done Looping, Invoking Loop Actions"), "Loop-Debug");
+                this.taskManager.Enqueue(() => ADLogging.Debug($"Loop {this.currentLoop} == {Configuration.Meta.LoopTimes} we are done Looping, Invoking Loop Actions"), "Loop-Debug");
                 this.taskManager.Enqueue(() => this.LoopTasks(false, Configuration is { Loop.Between: { Enabled: true, ExecuteLastLoop: true }}), "Loop-LoopCompleteActions");
             }
         }
@@ -1003,26 +988,26 @@ public sealed class AutoDuty : IDalamudPlugin
             switch (value)
             {
                 case true when this.Stage != Stage.Dead || DeathHelper.DeathState != PlayerLifeState.Dead:
-                    Svc.Log.Debug($"We Died, Setting Stage to Dead");
+                    ADLogging.Debug($"We Died, Setting Stage to Dead");
                     DeathHelper.DeathState = PlayerLifeState.Dead;
                     this.Stage             = Stage.Dead;
                     break;
                 case false when this.Stage != Stage.Revived || DeathHelper.DeathState != PlayerLifeState.Revived:
-                    Svc.Log.Debug($"We Revived, Setting Stage to Revived");
-                    DeathHelper.DeathState = PlayerLifeState.Revived;
+                    ADLogging.Debug($"We Revived, Setting Stage to Revived");
                     this.Stage             = Stage.Revived;
+                    DeathHelper.DeathState = PlayerLifeState.Revived;
                     break;
             }
 
             return;
         }
-        //Svc.Log.Debug($"{flag} : {value}");
+        //ADLogging.Debug($"{flag} : {value}");
         if (this.Stage is not (Stage.Dead or Stage.Revived or Stage.Action) && !this.recentlyWatchedCutscene && !Conditions.Instance()->WatchingCutscene && 
             (flag is not (ConditionFlag.WatchingCutscene or ConditionFlag.WatchingCutscene78 or ConditionFlag.OccupiedInCutSceneEvent) and (ConditionFlag.BetweenAreas or ConditionFlag.BetweenAreas51 or ConditionFlag.Jumping61) ||
              (flag is ConditionFlag.SufferingStatusAffliction63 && PlayerHelper.HasStatus(1268))) && 
             value && this.States.HasFlag(PluginState.Navigating))
         {
-            Svc.Log.Info($"Condition_ConditionChange: Indexer Increase and Change Stage to Condition");
+            ADLogging.Info($"Condition_ConditionChange: Indexer Increase and Change Stage to Condition");
             this.indexer++;
             VNavmesh_IPCSubscriber.Path_Stop();
             this.Stage = Stage.Condition;
@@ -1039,7 +1024,7 @@ public sealed class AutoDuty : IDalamudPlugin
         if(InDungeon)
             Configuration.Meta.AutoDutyModeEnum = AutoDutyMode.Looping;
 
-        Svc.Log.Debug($"Run: territoryType={territoryType} loops={loops} bareMode={bareMode}");
+        ADLogging.Debug($"Run: territoryType={territoryType} loops={loops} bareMode={bareMode}");
 
         if (territoryType > 0 && !this.LevelingEnabled)
         {
@@ -1049,7 +1034,7 @@ public sealed class AutoDuty : IDalamudPlugin
             }
             else
             {
-                Svc.Log.Error($"({territoryType}) is not in our Dictionary as a compatible Duty");
+                ADLogging.Error($"({territoryType}) is not in our Dictionary as a compatible Duty");
                 return;
             }
         }
@@ -1074,7 +1059,7 @@ public sealed class AutoDuty : IDalamudPlugin
             Configuration.Loop.Termination.Enabled = false;
         }
 
-        Svc.Log.Info($"Running AutoDuty in {this.CurrentTerritoryContent.EnglishName}, Looping {Configuration.Meta.LoopTimes} times{(bareMode ? " in BareMode (No Pre, Between or Termination Loop Actions)" : "")}");
+        ADLogging.Info($"Running AutoDuty in {this.CurrentTerritoryContent.EnglishName}, Looping {Configuration.Meta.LoopTimes} times{(bareMode ? " in BareMode (No Pre, Between or Termination Loop Actions)" : "")}");
 
         //MainWindow.OpenTab("Mini");
         if (Configuration.Overlay.Show)
@@ -1086,12 +1071,12 @@ public sealed class AutoDuty : IDalamudPlugin
         this.SetGeneralSettings(false);
         VNavmesh_IPCSubscriber.SetMovementAllowed(true);
         this.taskManager.Abort();
-        Svc.Log.Info($"Running {this.CurrentTerritoryContent.Name} {Configuration.Meta.LoopTimes} Times");
+        ADLogging.Info($"Running {this.CurrentTerritoryContent.Name} {Configuration.Meta.LoopTimes} Times");
         if (!InDungeon)
         {
             this.currentLoop = 0;
-            if (Configuration.Loop.Pre.Enabled)
-            {
+            bool preEnabled = Configuration.Loop.Pre.Enabled;
+            if (preEnabled)
                 if (Configuration.Meta.AutoDutyModeEnum == AutoDutyMode.Playlist && Plugin.PlaylistCurrentEntry != null)
                     unsafe
                     {
@@ -1102,22 +1087,21 @@ public sealed class AutoDuty : IDalamudPlugin
                         }
                     }
 
-
-                foreach (LoopActionConfig loopAction in Configuration.Loop.Pre.Actions)
+            foreach (LoopActionConfig loopAction in Configuration.Loop.Pre.Actions)
+                if (preEnabled || loopAction.Locked)
                 {
                     bool queue = false;
                     loopAction.Run(ref queue);
                 }
-            }
 
-            this.taskManager.Enqueue(() => Svc.Log.Debug($"Queueing First Run"));
+            this.taskManager.Enqueue(() => ADLogging.Debug($"Queueing First Run"));
             this.Queue(this.CurrentTerritoryContent!);
         }
 
-        this.taskManager.Enqueue(() => Svc.Log.Debug($"Done Queueing-WaitDutyStarted, NavIsReady"));
+        this.taskManager.Enqueue(() => ADLogging.Debug($"Done Queueing-WaitDutyStarted, NavIsReady"));
         this.taskManager.Enqueue(() => Svc.DutyState.IsDutyStarted,          "Run-WaitDutyStarted");
         this.taskManager.Enqueue(() => VNavmesh_IPCSubscriber.Nav_IsReady, "Run-WaitNavIsReady", new TaskManagerConfiguration(int.MaxValue));
-        this.taskManager.Enqueue(() => Svc.Log.Debug($"Start Navigation"));
+        this.taskManager.Enqueue(() => ADLogging.Debug($"Start Navigation"));
         this.taskManager.Enqueue(() => this.StartNavigation(startFromZero), "Run-StartNavigation");
 
         if (this.currentLoop == 0)
@@ -1139,8 +1123,8 @@ public sealed class AutoDuty : IDalamudPlugin
         if (multiboxClient)
             queue = true;
 
-        if (between)
-            foreach (LoopActionConfig loopAction in Configuration.Loop.Between.Actions)
+        foreach (LoopActionConfig loopAction in Configuration.Loop.Between.Actions)
+            if (between || loopAction.Locked)
                 loopAction.Run(ref queue);
 
         if (multiboxClient)
@@ -1167,12 +1151,11 @@ public sealed class AutoDuty : IDalamudPlugin
 
                                                                if (Configuration.Meta.AutoDutyModeEnum == AutoDutyMode.Looping && this.LevelingEnabled)
                                                                {
-                                                                   Svc.Log.Info("Leveling Enabled");
+                                                                   ADLogging.Info("Leveling Enabled");
                                                                    Content? duty = LevelingHelper.SelectHighestLevelingRelevantDuty(this.LevelingModeEnum);
                                                                    if (duty != null)
                                                                    {
-                                                                       if (this.LevelingModeEnum      == LevelingMode.Support && Configuration.Meta.PreferTrustOverSupportLeveling &&
-                                                                           duty.ClassJobLevelRequired > 70)
+                                                                       if (this.LevelingModeEnum == LevelingMode.Support && Configuration.Meta.PreferTrustOverSupportLeveling && duty.ClassJobLevelRequired > 70)
                                                                        {
                                                                            this.levelingModeEnum           = LevelingMode.Trust_Solo;
                                                                            Configuration.Meta.dutyModeEnum = DutyMode.Trust;
@@ -1181,12 +1164,14 @@ public sealed class AutoDuty : IDalamudPlugin
 
                                                                            if (duty != dutyTrust)
                                                                            {
+                                                                               ADLogging.Info("Trust can't run highest support duty");
+
                                                                                this.levelingModeEnum           = LevelingMode.Support;
                                                                                Configuration.Meta.dutyModeEnum = DutyMode.Support;
                                                                            }
                                                                        }
 
-                                                                       Svc.Log.Info("Next Leveling Duty: " + duty.Name);
+                                                                       ADLogging.Info($"Next Leveling Duty: {duty.Name} with {Configuration.Meta.dutyModeEnum} {this.levelingModeEnum}");
                                                                        this.CurrentTerritoryContent = duty;
                                                                        ContentPathsManager.DictionaryPaths[duty.TerritoryType].SelectPath(out this.currentPath);
                                                                    }
@@ -1198,12 +1183,10 @@ public sealed class AutoDuty : IDalamudPlugin
                                                                    }
                                                                }
 
-                                                               this.taskManager.Enqueue(() => Svc.Log.Debug($"Registering New Loop"));
+                                                               this.taskManager.Enqueue(() => ADLogging.Debug($"Registering New Loop"));
 
                                                                this.Queue(this.CurrentTerritoryContent!);
-                                                               this.taskManager.Enqueue(() =>
-                                                                                            Svc.Log
-                                                                                               .Debug($"Incrementing LoopCount, Setting Action Var, Wait for CorrectTerritory, PlayerIsValid, DutyStarted, and NavIsReady"));
+                                                               this.taskManager.Enqueue(() => ADLogging.Debug($"Incrementing LoopCount, Setting Action Var, Wait for CorrectTerritory, PlayerIsValid, DutyStarted, and NavIsReady"));
                                                                this.taskManager.Enqueue(() =>
                                                                                         {
                                                                                             if (Configuration.Meta.AutoDutyModeEnum == AutoDutyMode.Playlist)
@@ -1222,7 +1205,7 @@ public sealed class AutoDuty : IDalamudPlugin
                                                                this.taskManager.Enqueue(() => PlayerHelper.IsValid,                 "Loop-WaitPlayerValid", new TaskManagerConfiguration(int.MaxValue));
                                                                this.taskManager.Enqueue(() => Svc.DutyState.IsDutyStarted,          "Loop-WaitDutyStarted", new TaskManagerConfiguration(int.MaxValue));
                                                                this.taskManager.Enqueue(() => VNavmesh_IPCSubscriber.Nav_IsReady, "Loop-WaitNavReady", new TaskManagerConfiguration(int.MaxValue));
-                                                               this.taskManager.Enqueue(() => Svc.Log.Debug($"StartNavigation"));
+                                                               this.taskManager.Enqueue(() => ADLogging.Debug($"StartNavigation"));
                                                                this.taskManager.Enqueue(() => this.StartNavigation(true), "Loop-StartNavigation");
                                                            }, () => !MultiboxUtility.MultiboxBlockingNextStep);
     }
@@ -1231,25 +1214,28 @@ public sealed class AutoDuty : IDalamudPlugin
     {
         this.SetGeneralSettings(false);
 
-        if (Configuration.Loop.Termination.Enabled)
-        {
-            this.taskManager.Enqueue(() => PlayerHelper.IsReadyFull);
+        this.taskManager.Enqueue(() => PlayerHelper.IsReadyFull);
 
-            foreach (LoopActionConfig loopAction in Configuration.Loop.Termination.Actions)
+        bool terminationEnabled = Configuration.Loop.Termination.Enabled;
+
+
+        foreach (LoopActionConfig loopAction in Configuration.Loop.Termination.Actions)
+            if (terminationEnabled || loopAction.Locked)
             {
                 bool queue = false;
                 loopAction.Run(ref queue);
             }
 
+        if (terminationEnabled)
             switch (Configuration.Loop.Termination.TerminationMethodEnum)
             {
                 case TerminationMode.Kill_PC:
                 {
-                    this.taskManager.Enqueue(() => Svc.Log.Debug($"Killing PC"));
+                    this.taskManager.Enqueue(() => ADLogging.Debug($"Killing PC"));
                     if (!Configuration.Loop.Termination.TerminationKeepActive)
                     {
                         Configuration.Loop.Termination.TerminationMethodEnum = TerminationMode.Do_Nothing;
-                           ConfigurationProfileV2.Save();
+                        ConfigurationProfileV2.Save();
                     }
 
                     this.taskManager.Enqueue(() =>
@@ -1275,11 +1261,11 @@ public sealed class AutoDuty : IDalamudPlugin
                 }
                 case TerminationMode.Kill_Client:
                 {
-                    this.taskManager.Enqueue(() => Svc.Log.Debug($"Killing Client"));
+                    this.taskManager.Enqueue(() => ADLogging.Debug($"Killing Client"));
                     if (!Configuration.Loop.Termination.TerminationKeepActive)
                     {
                         Configuration.Loop.Termination.TerminationMethodEnum = TerminationMode.Do_Nothing;
-                           ConfigurationProfileV2.Save();
+                        ConfigurationProfileV2.Save();
                     }
 
                     this.taskManager.Enqueue(() => Chat.Instance.ExecuteCommand($"/xlkill"), "Killing the game");
@@ -1287,11 +1273,11 @@ public sealed class AutoDuty : IDalamudPlugin
                 }
                 case TerminationMode.Logout:
                 {
-                    this.taskManager.Enqueue(() => Svc.Log.Debug($"Logging Out"));
+                    this.taskManager.Enqueue(() => ADLogging.Debug($"Logging Out"));
                     if (!Configuration.Loop.Termination.TerminationKeepActive)
                     {
                         Configuration.Loop.Termination.TerminationMethodEnum = TerminationMode.Do_Nothing;
-                           ConfigurationProfileV2.Save();
+                        ConfigurationProfileV2.Save();
                     }
 
                     this.taskManager.Enqueue(() => PlayerHelper.IsReady);
@@ -1301,20 +1287,19 @@ public sealed class AutoDuty : IDalamudPlugin
                     break;
                 }
                 case TerminationMode.Start_AR_Multi_Mode:
-                    this.taskManager.Enqueue(() => Svc.Log.Debug($"Starting AR Multi Mode"));
-                    this.taskManager.Enqueue(() => Chat.Instance.ExecuteCommand($"/ays multi e"));
+                    this.taskManager.Enqueue(() => ADLogging.Debug($"Starting AR Multi Mode"));
+                    this.taskManager.Enqueue(() => Chat.ExecuteCommand($"/ays multi e"));
                     break;
                 case TerminationMode.Start_AR_Night_Mode:
-                    this.taskManager.Enqueue(() => Svc.Log.Debug($"Starting AR Night Mode"));
-                    this.taskManager.Enqueue(() => Chat.Instance.ExecuteCommand($"/ays night e"));
+                    this.taskManager.Enqueue(() => ADLogging.Debug($"Starting AR Night Mode"));
+                    this.taskManager.Enqueue(() => Chat.ExecuteCommand($"/ays night e"));
                     break;
                 case TerminationMode.Do_Nothing:
                 default:
                     break;
             }
-        }
 
-        Svc.Log.Debug($"Removing Looping, Setting CurrentLoop to 0, and Setting Stage to Stopped");
+        ADLogging.Debug($"Removing Looping, Setting CurrentLoop to 0, and Setting Stage to Stopped");
 
         this.States   &= ~PluginState.Looping;
         this.currentLoop =  0;
@@ -1323,6 +1308,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
     private void Queue(Content content)
     {
+        ADLogging.Debug($"Queueing duty: {content.Name} with mode {Configuration.Meta.DutyModeEnum}");
         if (Configuration.Meta.DutyModeEnum == DutyMode.Variant)
         {
             this.variantManager.RegisterVariantDuty(content);
@@ -1371,8 +1357,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
                 if (this.pathAction.Name.Equals("Boss") && this.pathAction.Position != Vector3.Zero && ObjectHelper.BelowDistanceToPlayer(this.pathAction.Position, 50, 10))
                 {
-                    this.bossObject = ObjectHelper.GetBossObject(25);
-                    if (this.bossObject != null)
+                    if (ObjectHelper.GetBossObject(25) != null)
                     {
                         if (MultiboxUtility.Config.Host)
                             MultiboxUtility.MultiboxBlockingNextStep = false;
@@ -1385,55 +1370,61 @@ public sealed class AutoDuty : IDalamudPlugin
             return;
         }
 
-        Svc.Log.Debug($"Starting Action {this.pathAction.ToCustomString()}");
+        if (!PlayerHelper.IsReady                          &&
+            !Svc.Condition[ConditionFlag.CarryingItem]     &&
+            !Svc.Condition[ConditionFlag.CarryingObject]   &&
+            this.pathAction.Name is not ("SelectString" or "SelectYesno" or "SelectJournalResult"))
+            return;
+
+        ADLogging.Debug($"Starting Action {this.pathAction.ToCustomString()}");
 
         bool unsync = QueueHelper.ShouldBeUnSynced();
 
         if (this.pathAction.Tag.HasFlag(ActionTag.Unsynced) && !unsync)
         {
-            Svc.Log.Debug($"Skipping path entry {this.Actions[this.indexer]} because we are synced");
+            ADLogging.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because we are synced");
             this.indexer++;
             return;
         }
 
         if (this.pathAction.Tag.HasFlag(ActionTag.W2W) && !Configuration.DutyConfig.IsW2W(unsync: unsync))
         {
-            Svc.Log.Debug($"Skipping path entry {this.Actions[this.indexer]} because we are not W2W-ing");
+            ADLogging.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because we are not W2W-ing");
             this.indexer++;
             return;
         }
 
         if (this.pathAction.Tag.HasFlag(ActionTag.Synced) && unsync)
         {
-            Svc.Log.Debug($"Skipping path entry {this.Actions[this.indexer]} because we are unsynced");
+            ADLogging.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because we are unsynced");
             this.indexer++;
             return;
         }
 
         if (this.pathAction.Tag.HasFlag(ActionTag.Comment))
         {
-            Svc.Log.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because it is a comment");
+            ADLogging.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because it is a comment");
             this.indexer++;
             return;
         }
 
         if (this.pathAction.Tag.HasFlag(ActionTag.Revival))
         {
-            Svc.Log.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because it is a Revival Tag");
+            ADLogging.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because it is a Revival Tag");
             this.indexer++;
             return;
         }
 
         if ((this.skipTreasureCoffer || !Configuration.DutyConfig.LootTreasure || Configuration.DutyConfig.LootBossTreasureOnly) && this.pathAction.Tag.HasFlag(ActionTag.Treasure))
         {
-            Svc.Log.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because we are either in revival mode, LootTreasure is off or BossOnly");
+            ADLogging.Debug($"Skipping path entry {this.Actions[this.indexer].Name} because we are either in revival mode, LootTreasure is off or BossOnly");
             this.indexer++;
             return;
         }
 
         if (this.pathAction.Conditions.Any(pac => !pac.IsFulfilled()))
         {
-            Svc.Log.Debug($"Skipping path entry {this.pathAction.Name} because one of the conditions is not fulfilled");
+            ADLogging.Debug($"Skipping path entry {this.pathAction.Name} because one of the conditions is not fulfilled");
             this.indexer++;
             return;
         }
@@ -1449,17 +1440,17 @@ public sealed class AutoDuty : IDalamudPlugin
             return;
         }
 
-        if (!VNavmesh_IPCSubscriber.SimpleMove_PathfindInProgress && !VNavmesh_IPCSubscriber.Path_IsRunning)
-        {
-            Chat.Instance.ExecuteCommand("/automove off");
-            VNavmesh_IPCSubscriber.Path_SetTolerance(0.25f);
-            if (this.pathAction is { Name: "MoveTo", Arguments.Count: > 0 } && bool.TryParse(this.pathAction.Arguments[0], out bool useMesh) && !useMesh)
-                VNavmesh_IPCSubscriber.Path_MoveTo([this.pathAction.Position], false);
-            else
-                VNavmesh_IPCSubscriber.SimpleMove_PathfindAndMoveTo(this.pathAction.Position, false);
+        if (VNavmesh_IPCSubscriber.SimpleMove_PathfindInProgress || VNavmesh_IPCSubscriber.Path_IsRunning)
+            VNavmesh_IPCSubscriber.Path_Stop();
 
-            this.Stage = Stage.Moving;
-        }
+        Chat.ExecuteCommand("/automove off");
+        VNavmesh_IPCSubscriber.Path_SetTolerance(0.25f);
+        if (this.pathAction is { Name: "MoveTo", Arguments.Count: > 0 } && bool.TryParse(this.pathAction.Arguments[0], out bool useMesh) && !useMesh)
+            VNavmesh_IPCSubscriber.Path_MoveTo([this.pathAction.Position], false);
+        else
+            VNavmesh_IPCSubscriber.SimpleMove_PathfindAndMoveTo(this.pathAction.Position, false);
+
+        this.Stage = Stage.Moving;
     }
 
     private void StageMoving()
@@ -1471,8 +1462,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
         if (EzThrottler.Throttle("BossChecker", 25) && this.pathAction.Name.Equals("Boss") && this.pathAction.Position != Vector3.Zero && ObjectHelper.BelowDistanceToPlayer(this.pathAction.Position, 50, 10))
         {
-            this.bossObject = ObjectHelper.GetBossObject(25);
-            if (this.bossObject != null)
+            if (ObjectHelper.GetBossObject(25) != null)
             {
                 VNavmesh_IPCSubscriber.Path_Stop();
                 this.Stage = Stage.Action;
@@ -1499,7 +1489,7 @@ public sealed class AutoDuty : IDalamudPlugin
                 VNavmesh_IPCSubscriber.Path_Stop();
                 if (Configuration.DutyConfig.Stuck.StuckReturn && stuckCount >= Configuration.DutyConfig.Stuck.StuckReturnX)
                 {
-                    Svc.Log.Debug($"Using Stuck Return Action");
+                    ADLogging.Debug($"Using Stuck Return Action");
                     if (ActionManager.Instance()->GetActionStatus(ActionType.Action, 6) == 0)
                     {
                         BossMod_IPCSubscriber.SetMovement(false);
@@ -1525,7 +1515,7 @@ public sealed class AutoDuty : IDalamudPlugin
                     }
                     else
                     {
-                        Svc.Log.Debug("Return action not available");
+                        ADLogging.Debug("Return action not available");
                     }
                 }
                 else if (Configuration.DutyConfig.Stuck.RebuildNavmeshOnStuck && stuckCount >= Configuration.DutyConfig.Stuck.RebuildNavmeshAfterStuckXTimes)
@@ -1539,12 +1529,15 @@ public sealed class AutoDuty : IDalamudPlugin
             }
         }
 
-        if ((!VNavmesh_IPCSubscriber.SimpleMove_PathfindInProgress && VNavmesh_IPCSubscriber.Path_NumWaypoints == 0) || (!this.pathAction.Name.IsNullOrEmpty() && this.pathAction.Position != Vector3.Zero && ObjectHelper.GetDistanceToPlayer(this.pathAction.Position) <= (this.pathAction.Name.EqualsIgnoreCase("Interactable") ? 2f : 0.25f)))
+        if (((!VNavmesh_IPCSubscriber.SimpleMove_PathfindInProgress && VNavmesh_IPCSubscriber.Path_NumWaypoints == 0) ||
+             (!this.pathAction.Name.IsNullOrEmpty() && this.pathAction.Position != Vector3.Zero && ObjectHelper.GetDistanceToPlayer(this.pathAction.Position) <= (this.pathAction.Name.EqualsIgnoreCase("Interactable") ? 2f : 0.25f))) &&
+            EzThrottler.Throttle("AdvanceStep" + this.indexer, 100))
         {
             if (this.pathAction.Name.IsNullOrEmpty() || this.pathAction.Name.Equals("MoveTo") || this.pathAction.Name.Equals("TreasureCoffer") || this.pathAction.Name.Equals("Revival"))
             {
                 this.Stage = Stage.Reading_Path;
-                this.indexer++;
+                if (this.pathAction.ConditionsUntil.Count == 0 || this.pathAction.ConditionsUntil.All(c => c.IsFulfilled()))
+                    this.indexer++;
             }
             else
             {
@@ -1561,13 +1554,17 @@ public sealed class AutoDuty : IDalamudPlugin
         if (this.indexer == -1 || this.indexer >= this.Actions.Count)
             return;
         
-        if (Configuration is { DutyConfig: { AutoManageRotationPluginState: true, UsingAlternativeRotationPlugin: false } } && !Svc.Condition[ConditionFlag.OccupiedInCutSceneEvent]) this.SetRotationPluginSettings(true);
+        if (Configuration is { DutyConfig: { AutoManageRotationPluginState: true, UsingAlternativeRotationPlugin: false } } && !Svc.Condition[ConditionFlag.OccupiedInCutSceneEvent])
+            this.SetRotationPluginSettings(true);
         
-        if (!this.taskManager.IsBusy)
+        if (!this.taskManager.IsBusy && EzThrottler.Throttle("AdvanceStep" + this.indexer, 100))
         {
             this.Stage = Stage.Reading_Path;
-            this.indexer++;
-            return;
+
+            PathAction? curAction = this.indexer < this.Actions.Count ? this.Actions[this.indexer] : null;
+
+            if (curAction == null || (curAction.ConditionsUntil.Count == 0 || curAction.ConditionsUntil.All(c => c.IsFulfilled())))
+                this.indexer++;
         }
     }
 
@@ -1584,8 +1581,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
         if (this.pathAction.Name.Equals("Boss") && this.pathAction.Position != Vector3.Zero && ObjectHelper.GetDistanceToPlayer(this.pathAction.Position) < 50)
         {
-            this.bossObject = ObjectHelper.GetBossObject(25);
-            if (this.bossObject != null)
+            if (ObjectHelper.GetBossObject(25) != null)
             {
                 VNavmesh_IPCSubscriber.Path_Stop();
                 this.Stage = Stage.Action;
@@ -1647,12 +1643,12 @@ public sealed class AutoDuty : IDalamudPlugin
 
                     if (enemyCount > 2)
                     {
-                        Svc.Log.Debug($"Changing MaxDistanceToTarget to {Configuration.DutyConfig.BossMod.MaxDistanceToTargetAoEFloat}, because enemy count = {enemyCount}");
+                        ADLogging.Debug($"Changing MaxDistanceToTarget to {Configuration.DutyConfig.BossMod.MaxDistanceToTargetAoEFloat}, because enemy count = {enemyCount}");
                         BossMod_IPCSubscriber.SetRange(Configuration.DutyConfig.BossMod.MaxDistanceToTargetAoEFloat);
                     }
                     else
                     {
-                        Svc.Log.Debug($"Changing MaxDistanceToTarget to {Configuration.DutyConfig.BossMod.MaxDistanceToTargetFloat}, because enemy count = {enemyCount}");
+                        ADLogging.Debug($"Changing MaxDistanceToTarget to {Configuration.DutyConfig.BossMod.MaxDistanceToTargetFloat}, because enemy count = {enemyCount}");
                         BossMod_IPCSubscriber.SetRange(Configuration.DutyConfig.BossMod.MaxDistanceToTargetFloat);
                     }
                 }
@@ -1673,7 +1669,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
     public void StartNavigation(bool startFromZero = true)
     {
-        Svc.Log.Debug($"StartNavigation: startFromZero={startFromZero}");
+        ADLogging.Debug($"StartNavigation: startFromZero={startFromZero}");
         if (ContentHelper.DictionaryContent.TryGetValue(Svc.ClientState.TerritoryType, out Content? content))
         {
             this.CurrentTerritoryContent = content;
@@ -1682,7 +1678,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
             if (false && content.DutyModes != DutyMode.None)
             {
-                Svc.Log.Info("Identifying duty mode");
+                ADLogging.Info("Identifying duty mode");
                 if (PartyHelper.PartyMember2?.ObjectKind == ObjectKind.BattleNpc)
                     unsafe
                     {
@@ -1703,7 +1699,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
                 int level = Player.Level;
                 Configuration.Meta.Unsynced = level == PlayerHelper.GetCurrentLevelFromSheet() && level - content.ClassJobLevelRequired > 3;
-                Svc.Log.Info("DUTYMODE: " + Configuration.Meta.dutyModeEnum + " out of " + content.DutyModes + " - " + string.Join("|",content.DutyModes.GetFlags().Select(dm => dm.ToString())));
+                ADLogging.Info("DUTYMODE: " + Configuration.Meta.dutyModeEnum + " out of " + content.DutyModes + " - " + string.Join("|",content.DutyModes.GetFlags().Select(dm => dm.ToString())));
             }
         }
         else
@@ -1750,7 +1746,7 @@ public sealed class AutoDuty : IDalamudPlugin
                 PandorasBox_IPCSubscriber.SetFeatureEnabled("Automatically Open Chests", false);
             this.lootTreasure = false;
         }
-        Svc.Log.Info("Starting Navigation");
+        ADLogging.Info("Starting Navigation");
         if (startFromZero) 
             this.indexer = 0;
     }
@@ -1796,29 +1792,34 @@ public sealed class AutoDuty : IDalamudPlugin
         if (PandorasBox_IPCSubscriber.IsEnabled && (PandorasBox_IPCSubscriber.GetFeatureEnabled("Auto-interact with Objects in Instances") ?? false))
             this.settingsActive |= SettingsActive.Pandora_Interact_Objects;
 
-        Svc.Log.Debug($"General Settings Active: {this.settingsActive}");
+        ADLogging.Debug($"General Settings Active: {this.settingsActive}");
     }
 
     internal void SetGeneralSettings(bool on)
     {
+        if (on && ConfigurationMain.Instance.multibox.MultiBox)
+            return;
+
         if (!on)
             this.GetGeneralSettings();
 
         if (Configuration.DutyConfig.AutoManageVnavAlignCamera && this.settingsActive.HasFlag(SettingsActive.Vnav_Align_Camera_Off))
         {
-            Svc.Log.Debug($"Setting VnavAlignCamera: {on}");
+            ADLogging.Debug($"Setting VnavAlignCamera: {on}");
             VNavmesh_IPCSubscriber.Path_SetAlignCamera(on);
         }
         if (PandorasBox_IPCSubscriber.IsEnabled && this.settingsActive.HasFlag(SettingsActive.Pandora_Interact_Objects))
         {
-            Svc.Log.Debug($"Setting PandorasBos Auto-interact with Objects in Instances: {on}");
+            ADLogging.Debug($"Setting PandorasBos Auto-interact with Objects in Instances: {on}");
             PandorasBox_IPCSubscriber.SetFeatureEnabled("Auto-interact with Objects in Instances", on);
         }
         if (YesAlready_IPCSubscriber.IsEnabled && this.settingsActive.HasFlag(SettingsActive.YesAlready))
         {
-            Svc.Log.Debug($"Setting YesAlready Enabled: {on}");
+            ADLogging.Debug($"Setting YesAlready Enabled: {on}");
             YesAlready_IPCSubscriber.SetState(on);
         }
+
+        BossMod_IPCSubscriber.SetBasicSettings(on);
     }
 
     internal void SetRotationPluginSettings(bool on, bool ignoreConfig = false, bool ignoreTimer = false)
@@ -1844,7 +1845,7 @@ public sealed class AutoDuty : IDalamudPlugin
 
                 if (!active || wrathRotationReady)
                 {
-                    Svc.Log.Debug("Wrath rotation:" + active);
+                    ADLogging.Debug("Wrath rotation:" + active);
                     Wrath_IPCSubscriber.SetAutoMode(active);
 
                     return true;
@@ -1858,7 +1859,7 @@ public sealed class AutoDuty : IDalamudPlugin
         {
             if (RSR_IPCSubscriber.IsEnabled)
             {
-                Svc.Log.Debug("RSR: " + active);
+                ADLogging.Debug("RSR: " + active);
                 if (active)
                     RSR_IPCSubscriber.RotationAuto();
                 else
@@ -1908,12 +1909,15 @@ public sealed class AutoDuty : IDalamudPlugin
 
     internal static void SetBMSettings(bool defaults = false)
     {
+        ADLogging.Debug("Setting BossMod settings");
+
         BMRoleChecks();
 
         if (defaults)
         {
             Configuration.DutyConfig.BossMod.MaxDistanceToTargetRoleBased = true;
             Configuration.DutyConfig.BossMod.PositionalRoleBased          = true;
+            Configuration.DutyConfig.BossMod.PositionalAvarice            = true;
         }
 
         BossMod_IPCSubscriber.SetMovement(true);
@@ -1969,7 +1973,7 @@ public sealed class AutoDuty : IDalamudPlugin
         if (curJob != this.jobLastKnown)
             if (this.LevelingEnabled)
             {
-                Svc.Log.Info($"{(Configuration.Meta.DutyModeEnum == DutyMode.Support || Configuration.Meta.DutyModeEnum == DutyMode.Trust) && (Configuration.Meta.DutyModeEnum == DutyMode.Support || this.SupportLevelingEnabled) && (Configuration.Meta.DutyModeEnum != DutyMode.Trust || this.TrustLevelingEnabled)} ({Configuration.Meta.DutyModeEnum == DutyMode.Support} || {Configuration.Meta.DutyModeEnum == DutyMode.Trust}) && ({Configuration.Meta.DutyModeEnum == DutyMode.Support} || {this.SupportLevelingEnabled}) && ({Configuration.Meta.DutyModeEnum != DutyMode.Trust} || {this.TrustLevelingEnabled})");
+                ADLogging.Info($"{(Configuration.Meta.DutyModeEnum == DutyMode.Support || Configuration.Meta.DutyModeEnum == DutyMode.Trust) && (Configuration.Meta.DutyModeEnum == DutyMode.Support || this.SupportLevelingEnabled) && (Configuration.Meta.DutyModeEnum != DutyMode.Trust || this.TrustLevelingEnabled)} ({Configuration.Meta.DutyModeEnum == DutyMode.Support} || {Configuration.Meta.DutyModeEnum == DutyMode.Trust}) && ({Configuration.Meta.DutyModeEnum == DutyMode.Support} || {this.SupportLevelingEnabled}) && ({Configuration.Meta.DutyModeEnum != DutyMode.Trust} || {this.TrustLevelingEnabled})");
                 Content? duty = LevelingHelper.SelectHighestLevelingRelevantDuty(this.LevelingModeEnum);
                 if (duty != null)
                 {
@@ -2016,48 +2020,73 @@ public sealed class AutoDuty : IDalamudPlugin
 
     private void PreStageChecks()
     {
-        if (this.Stage == Stage.Stopped)
-            return;
-
         this.CheckRetainerWindow();
 
         this.InteractablesCheck();
 
-        if (EzThrottler.Throttle("OverrideAFK") && this.States.HasFlag(PluginState.Navigating) && PlayerHelper.IsValid) this.overrideAfk.ResetTimers();
+        if (EzThrottler.Throttle("OverrideAFK") && this.States.HasFlag(PluginState.Navigating) && PlayerHelper.IsValid)
+            this.overrideAfk.ResetTimers();
 
-        if (!Player.Available) 
+        if (!Player.Available)
             return;
 
-        if (!InDungeon && this.CurrentTerritoryContent != null) this.GetJobAndLevelingCheck();
+        if (!InDungeon && this.CurrentTerritoryContent != null) 
+            this.GetJobAndLevelingCheck();
 
-        if (!PlayerHelper.IsValid || !BossMod_IPCSubscriber.IsEnabled || !VNavmesh_IPCSubscriber.IsEnabled) 
+        if (!PlayerHelper.IsValid || !BossMod_IPCSubscriber.IsEnabled || !VNavmesh_IPCSubscriber.IsEnabled)
             return;
 
-        if (!RSR_IPCSubscriber.IsEnabled && !BossMod_IPCSubscriber.IsEnabled && !Configuration.DutyConfig.UsingAlternativeRotationPlugin) 
+        if (!RSR_IPCSubscriber.IsEnabled && !BossMod_IPCSubscriber.IsEnabled && !Configuration.DutyConfig.UsingAlternativeRotationPlugin)
             return;
 
         if (this.currentTerritoryType == 0 && Svc.ClientState.TerritoryType != 0 && InDungeon) this.ClientState_TerritoryChanged(Svc.ClientState.TerritoryType);
 
         if (this.States.HasFlag(PluginState.Navigating) && Configuration.DutyConfig.LootTreasure && (!Configuration.DutyConfig.LootBossTreasureOnly || (this.pathAction?.Name == "Boss" && this.Stage == Stage.Action)) &&
-            (this.treasureCofferGameObject = ObjectHelper.GetObjectsByObjectKind(ObjectKind.Treasure)
-                                                        ?.FirstOrDefault(x => ObjectHelper.GetDistanceToPlayer(x) < 2)) != null)
+            (this.treasureCofferGameObject = ObjectHelper.GetObjectsByObjectKind(ObjectKind.Treasure)?.FirstOrDefault(x =>
+                                                                                                                      {
+                                                                                                                          unsafe
+                                                                                                                          {
+                                                                                                                              return !((Treasure*)x.Struct())->Flags.HasFlag(Treasure.TreasureFlags.Opened) &&
+                                                                                                                                     ObjectHelper.GetDistanceToPlayer(x) < 2;
+                                                                                                                          }
+                                                                                                                      })) != null)
         {
             BossMod_IPCSubscriber.SetRange(30f);
             ObjectHelper.InteractWithObject(this.treasureCofferGameObject, false);
         }
 
-        if (this.indexer >= this.Actions.Count && this.Actions.Count > 0 && this.States.HasFlag(PluginState.Navigating)) this.DoneNavigating();
+        if (this.indexer >= this.Actions.Count && this.Actions.Count > 0 && this.States.HasFlag(PluginState.Navigating))
+            this.DoneNavigating();
 
-        if (this.Stage > Stage.Condition && !this.States.HasFlag(PluginState.Other)) this.action = this.Stage.ToCustomString();
+        if (this.Stage > Stage.Condition && !this.States.HasFlag(PluginState.Other))
+            this.action = this.Stage.ToCustomString();
     }
 
     public void Framework_Update(IFramework framework)
     {
+        if (this.Stage == Stage.Stopped)
+            return;
+
         this.PreStageChecks();
+
+        if (this.Stage == Stage.Stopped)
+            return;
 
         this.DutyData?.FrameworkUpdate(framework);
 
         this.crucibleManager.Update();
+
+        if (this.Stage is Stage.Moving or Stage.Action && this.pathAction.ConditionsWhile.Count != 0 && EzThrottler.Throttle("ConditionsWhile" + this.indexer, 100) && !this.pathAction.ConditionsWhile.All(c => c.IsFulfilled()))
+        {
+            if (VNavmesh_IPCSubscriber.Path_IsRunning)
+                VNavmesh_IPCSubscriber.Path_Stop();
+
+            this.taskManager.Abort();
+
+            this.Stage = Stage.Reading_Path;
+            this.indexer++;
+            return;
+        }
 
         switch (this.Stage)
         {
@@ -2100,7 +2129,8 @@ public sealed class AutoDuty : IDalamudPlugin
             }
         } = true;
 
-        public bool StopForCombat { get; set; } = true;
+        public bool          StopForCombat { get; set; } = true;
+        public IBattleChara? bossObject;
 
         public void FrameworkUpdate(IFramework framework) =>
             this.FrameworkUpdateInDuty(framework);
@@ -2115,6 +2145,12 @@ public sealed class AutoDuty : IDalamudPlugin
     private void StopAndResetAll()
     {
         ConfigOverrideHelper.Pop();
+
+        if (this.currentlyActivePluginConfig != null)
+        {
+            ConfigurationMain.Instance.ActivatePluginProfile(this.currentlyActivePluginConfig, false);
+            this.currentlyActivePluginConfig = null;
+        }
 
         if (this.bareModeSettingsActive != SettingsActive.None)
         {
@@ -2179,7 +2215,8 @@ public sealed class AutoDuty : IDalamudPlugin
         try { if (MultiboxUtility.Config != null) MultiboxUtility.Config.MultiBox = false; } catch { }
         Svc.Framework.Update             -= this.Framework_Update;
         Svc.Framework.Update             -= SchedulerHelper.ScheduleInvoker;
-        FileHelper.FileSystemWatcher?.Dispose();
+        InstanceContentCrucible.Dispose();
+        FileHelper.FILESYSTEM_WATCHER?.Dispose();
         FileHelper.fileWatcher?.Dispose();
         this.windowSystem?.RemoveAllWindows();
         try { ECommonsMain.Dispose(); } catch (Exception ex) { Svc.Log?.Warning($"Dispose ECommonsMain: {ex.Message}"); }

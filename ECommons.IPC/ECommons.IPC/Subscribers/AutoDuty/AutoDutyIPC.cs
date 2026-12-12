@@ -20,6 +20,7 @@ public sealed class AutoDutyIPC : IPCBase
     public static class Delegates
     {
         public delegate void RunDelegate(uint territoryType, int loops = 0, bool bareMode = false);
+        public delegate void RunForPluginDelegate(string pluginName, uint territoryType, int loops = 0, bool bareMode = false);
     }
 
     /**
@@ -39,7 +40,7 @@ public sealed class AutoDutyIPC : IPCBase
      * @param loops Number of loops to run. Use 0 to use the current loops already set.<br/>
      * @param bareMode Only run the dungeon and skip any pre-, between-, and post-dungeon actions.
      */
-    [EzIPC("Run")] public Action<uint, int, bool> Run { get; private set; }
+    [EzIPC("Run")] public RunDelegate Run { get; private set; }
     /**
      * Starts navigating the current path.<br/>
      * @param startFromZero Whether to start the path from the beginning or stay at current index.
@@ -53,4 +54,20 @@ public sealed class AutoDutyIPC : IPCBase
      * @param territoryType The territory type ID to check.
      */
     [EzIPC("ContentHasPath")] public Func<uint, bool> ContentHasPath { get; private set; }
+
+    /**
+     * None = 0,
+     * Support = 1,
+     * Trust_Group = 2,
+     * Trust_Solo = 3
+     */
+    [EzIPC] public Action<int> SetLevelingMode { get;     private set; }
+
+    /**
+     * @param string plugin identifier
+     * @param bool enable or disable the plugin config. On false, returns to default
+     */
+    [EzIPC] public Action<string, bool> PluginConfig { get; private set; }
+
+    [EzIPC] public RunForPluginDelegate RunForPlugin { get; private set; }
 }

@@ -27,8 +27,8 @@ public sealed class TextAdvanceIPC : IPCBase
         public delegate bool DisableExternalControl(string requestingPluginName);
     }
 
-    [EzIPC("EnqueueMoveTo2DPoint")] public Action<MoveData, float> EnqueueMoveTo2DPoint{get; private set;}
-    [EzIPC("EnqueueMoveTo3DPoint")] public Action<MoveData, float> EnqueueMoveTo3DPoint{get; private set;}
+    [EzIPC("EnqueueMoveTo2DPoint")] public EnqueueMoveToPoint EnqueueMoveTo2DPoint{get; private set;}
+    [EzIPC("EnqueueMoveTo3DPoint")] public EnqueueMoveToPoint EnqueueMoveTo3DPoint{get; private set;}
     [EzIPC("Stop")] public Action Stop{get; private set;}
     [EzIPC("IsBusy")] public Func<bool> IsBusy{get; private set;}
     /// <summary>
@@ -38,11 +38,11 @@ public sealed class TextAdvanceIPC : IPCBase
     /// Returns whether external control successfully enabled or not. When already in external control, it will succeed if called again if plugin name matches with one that already has control and new settings will take effect, otherwise it will fail.
     /// External control completely disables territory-specific settings.
     /// </summary>
-    [EzIPC("EnableExternalControl")] public Func<string, ExternalTerritoryConfig, bool> EnableExternalControl{get; private set;}
+    [EzIPC("EnableExternalControl")] public EnableExternalControl EnableExternalControl{get; private set;}
     /// <summary>
     /// Disables external control. Will fail if external control is obtained from other plugin.
     /// </summary>
-    [EzIPC("DisableExternalControl")] public Func<string, bool> DisableExternalControl{get; private set;}
+    [EzIPC("DisableExternalControl")] public DisableExternalControl DisableExternalControl{get; private set;}
     /// <summary>
     /// Indicates whether external control is enabled.
     /// </summary>

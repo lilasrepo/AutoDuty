@@ -35,34 +35,35 @@ public sealed class WrathComboIPC : IPCBase
     /// action ID<br />
     /// time in miliseconds for how long to blacklist
     /// </summary>
-    [EzIPC("ActionRequest.RequestBlacklist")] public Action<ActionType, uint, int> RequestBlacklist { get; private set; }
+    [EzIPC("ActionRequest.RequestBlacklist")] public RequestBlacklist RequestBlacklist { get; private set; }
     /// <summary>
     /// ActionType,<br />
     /// action ID
     /// </summary>
-    [EzIPC("ActionRequest.ResetBlacklist")] public Action<ActionType, uint> ResetBlacklist { get; private set; }
+    [EzIPC("ActionRequest.ResetBlacklist")] public ResetBlacklist ResetBlacklist { get; private set; }
     [EzIPC("ActionRequest.ResetAllBlacklist")] public Action ResetAllBlacklist { get; private set; }
     /// <summary>
     /// ActionType, <br />
     /// action ID, <br />
     /// remaining cooldown
     /// </summary>
-    [EzIPC("ActionRequest.GetArtificialCooldown")] public Func<ActionType, uint, float> GetArtificialCooldown { get; private set; }
+    [EzIPC("ActionRequest.GetArtificialCooldown")] public GetArtificialCooldown GetArtificialCooldown { get; private set; }
     /// <summary>
     /// ActionType, <br />
     /// action ID, <br />
     /// time in miliseconds for how long request is valid, <br />
     /// whether to use action as gcd, where true is use only at GCD time, false use only at OGCD time (no clipping), and null - use asap (with clipping)
     /// </summary>
-    [EzIPC("ActionRequest.RequestActionUse")] public Action<ActionType, uint, int, bool?> RequestActionUse { get; private set; }
+    [EzIPC("ActionRequest.RequestActionUse")] public RequestActionUse RequestActionUse { get; private set; }
     /// <summary>
     /// ActionType,<br />
     /// action ID
     /// </summary>
-    [EzIPC("ActionRequest.ResetRequest")] public Action<ActionType, uint> ResetRequest { get; private set; }
+    [EzIPC("ActionRequest.ResetRequest")] public ResetRequest ResetRequest { get; private set; }
     [EzIPC("ActionRequest.ResetAllRequests")] public Action ResetAllRequests { get; private set; }
 
-    [EzIPC("CanWeave")] public Func<float?, bool> CanWeave { get; private set; }
-    [EzIPC("CanDelayedWeave")] public Func<float?, float?, bool> CanDelayedWeave { get; private set; }
-    [EzIPC("ActionReady")] public Func<uint, bool?, bool?, bool> ActionReady { get; private set; }
+    [EzIPC("CanWeave")] public CanWeave CanWeave { get; private set; }
+    [EzIPC("CanDelayedWeave")] public CanDelayedWeave CanDelayedWeave { get; private set; }
+    [EzIPC("ActionReady")] public ActionReady ActionReady { get; private set; }
+    [EzIPC("GetAutoRotationState")] public Func<bool> GetAutoRotationState { get; private set;  }
 }

@@ -6,6 +6,7 @@ using ECommons.DalamudServices;
 using ECommons.Throttlers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using AutoDuty.Logging;
 
 namespace AutoDuty.Helpers
 {
@@ -45,6 +46,17 @@ namespace AutoDuty.Helpers
                     case PlayerLifeState.Revived:
                         SchedulerHelper.DescheduleAction(nameof(OnDeath));
                         DebugLog("Player is Revived changing state to Revived");
+
+                        if (CrucibleManager.IsCrucibleTerritory(Plugin.currentTerritoryType))
+                        {
+                            if (VNavmesh_IPCSubscriber.Path_IsRunning)
+                                VNavmesh_IPCSubscriber.Path_Stop();
+                            BossMod_IPCSubscriber.SetMovement(true);
+                            Plugin.Stage = Stage.Idle;
+                            Plugin.Stage = Stage.Reading_Path;
+                            break;
+                        }
+
                         oldIndex              = Plugin.indexer;
                         findShortcutStartTime = Environment.TickCount;
                         shortcutUseLocation   = null;
@@ -75,7 +87,7 @@ namespace AutoDuty.Helpers
             if (Plugin.taskManager.IsBusy)
                 Plugin.taskManager.Abort();
             
-            if (AutoDuty.Configuration.Meta.DutyModeEnum.EqualsAny(DutyMode.Regular, DutyMode.Trial, DutyMode.Raid, DutyMode.Variant))
+            if (Configuration.Meta.DutyModeEnum.EqualsAny(DutyMode.Regular, DutyMode.Trial, DutyMode.Raid, DutyMode.Variant))
             {
                 bool yesNo = GenericHelpers.TryGetAddonByName("SelectYesno", out AtkUnitBase* addonSelectYesno) && GenericHelpers.IsAddonReady(addonSelectYesno);
                 bool dead  = PartyHelper.PartyDead();
@@ -111,7 +123,7 @@ namespace AutoDuty.Helpers
                     if (Plugin.indexer > 0 && isBoss)
                         return Plugin.indexer;
 
-                Svc.Log.Info($"Finding Revival Point starting at {Plugin.indexer}. Using Revival Action: {revivalFound}");
+                ADLogging.Info($"Finding Revival Point starting at {Plugin.indexer}. Using Revival Action: {revivalFound}");
                 for (int i = Plugin.indexer; i >= 0; i--)
                 {
                     string name = Plugin.Actions[i].Name;
@@ -125,7 +137,7 @@ namespace AutoDuty.Helpers
                     if (found && i != Plugin.indexer)
                     {
                         int waypoint = isBoss ? i : i + 1;
-                        Svc.Log.Debug($"Revival Point: {i}");
+                        ADLogging.Debug($"Revival Point: {i}");
                         return waypoint;
                     }
                 }
@@ -140,18 +152,18 @@ namespace AutoDuty.Helpers
             {
                 if (Environment.TickCount <= (findShortcutStartTime + 5000))
                 {
-                    Svc.Log.Debug($"OnRevive: Searching for shortcut");
+                    ADLogging.Debug($"OnRevive: Searching for shortcut");
                     SchedulerHelper.ScheduleAction("FindShortcut", FindShortcut, 500);
                     return;
                 }
 
-                Svc.Log.Debug($"OnRevive: Couldn't find shortcut");
+                ADLogging.Debug($"OnRevive: Couldn't find shortcut");
                 Plugin.indexer = 0;
                 //Stop();
                 //return;
             } else
             {
-                Svc.Log.Debug("OnRevive: Found shortcut");
+                ADLogging.Debug("OnRevive: Found shortcut");
             }
 
             Svc.Framework.Update += OnRevive;
@@ -165,7 +177,7 @@ namespace AutoDuty.Helpers
             BossMod_IPCSubscriber.SetMovement(true);
             Plugin.Stage = Stage.Idle;
             Plugin.Stage = Stage.Reading_Path;
-            Svc.Log.Debug("DeathHelper - Player is Alive, and we are done with Revived Actions, changing state to Alive");
+            ADLogging.Debug("DeathHelper - Player is Alive, and we are done with Revived Actions, changing state to Alive");
             deathState               = PlayerLifeState.Alive;
             Plugin.skipTreasureCoffer = false;
         }
@@ -186,7 +198,7 @@ namespace AutoDuty.Helpers
 
             if (!(shortcutObject?.IsTargetable ?? false) || (shortcutUseLocation != null && ObjectHelper.GetDistanceToPlayer(shortcutUseLocation.Value) > 5))
             {
-                Svc.Log.Debug("OnRevive: Done");
+                ADLogging.Debug("OnRevive: Done");
                 if(Plugin.indexer == 0)
                     Plugin.indexer = FindWaypoint();
                 Stop();
@@ -200,18 +212,18 @@ namespace AutoDuty.Helpers
             if (distanceToPlayer > 2)
             {
                 MovementHelper.Move(shortcutObject, 0.25f, 2);
-                Svc.Log.Debug($"OnRevive: Moving to {shortcutObject.Name} at: {shortcutObject.Position} which is {distanceToPlayer} away");
+                ADLogging.Debug($"OnRevive: Moving to {shortcutObject.Name} at: {shortcutObject.Position} which is {distanceToPlayer} away");
             }
             else
             {
                 shortcutUseLocation = Player.Position;
-                Svc.Log.Debug($"OnRevive: Interacting with {shortcutObject.Name} until SelectYesno Addon appears, and ClickingYes");
+                ADLogging.Debug($"OnRevive: Interacting with {shortcutObject.Name} until SelectYesno Addon appears, and ClickingYes");
                 ObjectHelper.InteractWithObjectUntilAddon(shortcutObject, "SelectYesno");
                 AddonHelper.ClickSelectYesno();
             }
         }
 
         private static void DebugLog(string s) => 
-            Svc.Log.Debug($"DeathHelper: {s}");
+            ADLogging.Debug($"DeathHelper: {s}");
     }
 }

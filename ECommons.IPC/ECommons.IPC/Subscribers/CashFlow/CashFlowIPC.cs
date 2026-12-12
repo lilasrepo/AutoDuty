@@ -28,10 +28,10 @@ public class CashFlowIPC : IPCBase
     /// <summary>
     /// Use asynchronously
     /// </summary>
-    [EzIPC(nameof(GetGilRecords))] public Func<long, long, List<GilRecordSqlDescriptor>> GetGilRecords;
+    [EzIPC(nameof(GetGilRecords))] public GetGilRecords GetGilRecords;
 
     /// <summary>
     /// Use asynchronously
     /// </summary>
-    [EzIPC(nameof(GetPlayerInfo))] public Func<ulong, Sender?> GetPlayerInfo;
+    [EzIPC(nameof(GetPlayerInfo))] public GetPlayerInfo GetPlayerInfo;
 }

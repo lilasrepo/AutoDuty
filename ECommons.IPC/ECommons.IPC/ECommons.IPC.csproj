@@ -25,7 +25,7 @@
     </PropertyGroup>
 
     <PropertyGroup>
-        <DalamudLibPath>$(MSBuildThisFileDirectory)..\..\..\..\TC_ok\_dalamud_api13\</DalamudLibPath>
+        <DalamudLibPath>$(MSBuildThisFileDirectory)..\..\..\..\ref\_dalamud_api13\</DalamudLibPath>
     </PropertyGroup>
 
     <ItemGroup>
@@ -33,6 +33,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Reference Include="TerraFX.Interop.Windows">
+            <HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath>
+            <Private>False</Private>
+        </Reference>
         <Reference Include="Mono.Cecil">
             <HintPath>$(DalamudLibPath)Mono.Cecil.dll</HintPath>
             <Private>False</Private>

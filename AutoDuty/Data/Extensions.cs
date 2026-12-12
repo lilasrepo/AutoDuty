@@ -49,13 +49,32 @@ namespace AutoDuty.Data
             }
 
             if (pathAction.Conditions.Count != 0)
-            {
                 foreach (PathActionCondition condition in pathAction.Conditions)
                 {
                     results.Add((v4, " | "));
                     results.AddRange(condition.DrawStepEntry());
                 }
+
+            if (pathAction.ConditionsWhile.Count != 0)
+            {
+                results.Add((v4, " | While:"));
+                foreach (PathActionCondition condition in pathAction.ConditionsWhile)
+                {
+                    results.Add((v4, " | "));
+                    results.AddRange(condition.DrawStepEntry());
+                }
             }
+
+            if (pathAction.ConditionsUntil.Count != 0)
+            {
+                results.Add((v4, " | Until:"));
+                foreach (PathActionCondition condition in pathAction.ConditionsUntil)
+                {
+                    results.Add((v4, " | "));
+                    results.AddRange(condition.DrawStepEntry());
+                }
+            }
+
             return results;
         }
 
@@ -152,6 +171,7 @@ namespace AutoDuty.Data
                     ExternalPlugin.AntiAFK => (@"https://raw.githubusercontent.com/NightmareXIV/MyDalamudPlugins/main/pluginmaster.json", "AntiAfkKick-Dalamud"),
                     ExternalPlugin.Pandora => (@"https://love.puni.sh/ment.json", "PandorasBox"),
                     ExternalPlugin.GlamourLog => (@"https://puni.sh/api/repository/croizat", "GlamourLog"),
+                    ExternalPlugin.Knightshopper => (@"https://puni.sh/api/repository/knightmore", "Knightshopper"),
                     _ => throw new ArgumentOutOfRangeException(nameof(plugin), plugin, null)
                 };
 
@@ -170,6 +190,7 @@ namespace AutoDuty.Data
                     ExternalPlugin.AntiAFK => "Anti-AfkKick",
                     ExternalPlugin.Pandora => "Pandora's Box",
                     ExternalPlugin.GlamourLog => "Glamour Log",
+                    ExternalPlugin.Knightshopper => "Knightshopper",
                     _ => throw new ArgumentOutOfRangeException(nameof(plugin), plugin, null)
                 };
         }

@@ -1,6 +1,7 @@
 using ECommons;
 using ECommons.DalamudServices;
 using System.IO.Pipes;
+using AutoDuty.Logging;
 
 namespace AutoDuty.Multibox
 {
@@ -20,7 +21,7 @@ namespace AutoDuty.Multibox
         private          bool                        isRunning = false;
         private          int                         maxInstances;
 
-        public void StartServer(int backlog = 3)
+        public void StartServer(int backlog = MultiboxUtility.Server.MAX_SERVERS)
         {
             if (this.isRunning)
                 return;
@@ -119,9 +120,9 @@ namespace AutoDuty.Multibox
             this.StopServer();
 
         private static void DebugLog(string message) => 
-            Svc.Log.Debug($"Pipe: {message}");
+            ADLogging.Debug($"Pipe: {message}");
 
         private static void ErrorLog(string message) => 
-            Svc.Log.Error($"Pipe: {message}");
+            ADLogging.Error($"Pipe: {message}");
     }
 }

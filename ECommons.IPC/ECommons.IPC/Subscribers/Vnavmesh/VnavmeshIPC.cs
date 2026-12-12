@@ -34,12 +34,9 @@ public sealed class VnavmeshIPC : IPCBase
     /// <summary>
     /// Vector3 from, Vector3 to, bool fly
     /// </summary>
-    // porting-note: walk-back ECommons EzIPC.Init only handles Action / Func<...> generic delegates;
-    // custom non-generic delegate types throw GetGenericTypeDefinition() on a non-generic Type.
-    // Convert to equivalent Func<...> / Action<...> signatures.
-    [EzIPC("Nav.Pathfind")] public Func<Vector3, Vector3, bool, Task<List<Vector3>>> Pathfind { get; private set; }
+    [EzIPC("Nav.Pathfind")] public Pathfind Pathfind { get; private set; }
 
-    [EzIPC("SimpleMove.PathfindAndMoveTo")] public Func<Vector3, bool, bool> PathfindAndMoveTo { get; private set; }
+    [EzIPC("SimpleMove.PathfindAndMoveTo")] public PathfindAndMoveTo PathfindAndMoveTo { get; private set; }
     [EzIPC("SimpleMove.PathfindInProgress")] public Func<bool> PathfindInProgress { get; private set; }
 
     [EzIPC("Path.Stop")] public Action Stop { get; private set; }
@@ -53,7 +50,7 @@ public sealed class VnavmeshIPC : IPCBase
     /// Vector3 p, bool allowUnlandable, float halfExtentXZ
     /// </summary>
     [EzIPC("Query.Mesh.PointOnFloor")] public Func<Vector3, bool, float, Vector3?> PointOnFloor { get; private set; }
-    [EzIPC("Path.MoveTo")] public Action<List<Vector3>, bool> MoveTo { get; private set; }
+    [EzIPC("Path.MoveTo")] public PathMoveTo MoveTo { get; private set; }
 
     [EzIPC("Path.NumWaypoints")] public Func<int> NumWaypoints { get; private set; }
     [EzIPC("Path.GetMovementAllowed")] public Func<bool> GetMovementAllowed { get; private set; }

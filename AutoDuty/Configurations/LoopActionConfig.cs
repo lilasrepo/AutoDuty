@@ -1,5 +1,10 @@
 ﻿namespace AutoDuty.Configurations;
-
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Components;
@@ -11,23 +16,18 @@ using ECommons.Automation.NeoTaskManager;
 using ECommons.DalamudServices;
 using ECommons.ImGuiMethods;
 using ECommons.IPC.Subscribers.AutoRetainer;
-using ECommons.IPC.Subscribers.LifestreamIPC;
+using ECommons.IPC.Subscribers.Lifestream;
 using ECommons.MathHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using Helpers;
 using IPC;
+using Logging;
 using Lumina.Excel.Sheets;
 using Newtonsoft.Json;
-using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using System.Numerics;
-using System.Reflection;
-using static Helpers.RepairNPCHelper;
 using static Windows.ConfigTab;
+using static Helpers.RepairNPCHelper;
 
 [Flags]
 public enum LoopActionCategory
@@ -84,6 +84,7 @@ public abstract class LoopActionConfig
         }
     }
 
+    public abstract bool Locked { get; }
     public abstract void Run(ref bool queue);
     public abstract void OnGUI(bool   openWhenEnabled = true);
     public abstract bool OnGUIButton();
@@ -98,7 +99,7 @@ public abstract class LoopActionConfig<C> : LoopActionConfig where C : LoopActio
     public abstract string         OverlayName     { get; }
     public virtual  ExternalPlugin RequiredPlugins => ExternalPlugin.None;
     public virtual  string         ActionText      => "Executing: " + Name;
-    public virtual  bool           Locked          => false;
+    public override bool           Locked          => false;
     public virtual  string?        HelpText        => null;
 
     public override void Run(ref bool queue)
@@ -156,7 +157,7 @@ public abstract class LoopActionConfig<C> : LoopActionConfig where C : LoopActio
         ImGui.Text(Name);
         __.Dispose();
         if(this.HelpText != null)
-            ImGuiComponents.HelpMarker(this.HelpText);
+            ImGuiHelper.HelpMarker(this.HelpText);
 
         using var ___ = ImRaii.Disabled(!__.Success);
 
@@ -175,14 +176,20 @@ public abstract class LoopActionConfig<C> : LoopActionConfig where C : LoopActio
         if (!this.Enabled)
             return false;
 
+        ImGui.SameLine(0, 5);
+
         if (ImGui.GetWindowSize().X > 200 ? ImGuiEx.ButtonWrapped(this.OverlayName) : ImGui.Button(this.OverlayName))
         {
             bool queue = true;
             this.Run(ref queue);
         }
 
-        if(this.HelpText != null)
-            ImGuiComponents.HelpMarker(this.HelpText);
+        if(this.HelpText != null && ImGui.IsItemHovered())
+            using (ImRaii.Tooltip())
+            {
+                using (ImRaii.TextWrapPos(ImGui.GetFontSize() * 35.0f))
+                    ImGui.Text(this.HelpText);
+            }
 
         return true;
     }
@@ -611,20 +618,24 @@ public class DesynthLoopActionConfig : ActiveLoopActionConfig<DesynthHelper, Des
 
         if (this.SkillUp)
         {
-            ImGui.Indent();
-            ImGui.Text(Loc.Get("LoopActions.Desynth.ItemLevelLimit"));
-            ImGuiComponents.HelpMarker(Loc.Get("LoopActions.Desynth.ItemLevelLimitHelp"));
             ImGui.SameLine();
-            ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X);
+            ImGui.PushItemWidth(150f);
 
+            ImGui.Text("|");
+            ImGui.SameLine();
             int autoDesynthSkillUp = this.SkillUpLimit;
             if (ImGui.SliderInt("##AutoDesynthSkillUpLimit", ref autoDesynthSkillUp, 0, 50))
             {
                 this.SkillUpLimit = Math.Clamp(autoDesynthSkillUp, 0, 50);
                 ConfigurationProfileV2.Save();
             }
+
+            ImGuiComponents.HelpMarker(Loc.Get("LoopActions.Desynth.ItemLevelLimitHelp"));
+            ImGui.SameLine();
+            ImGui.Text(Loc.Get("LoopActions.Desynth.ItemLevelLimit"));
+            
+
             ImGui.PopItemWidth();
-            ImGui.Unindent();
         }
 
         bool desynthNQOnly = this.NQOnly;
@@ -786,6 +797,28 @@ public class CofferOpenLoopActionConfig : ActiveLoopActionConfig<CofferHelper, C
         }
     }
 }
+
+
+public class ShopLoopActionConfig : ActiveLoopActionConfig<ShopHelper, ShopLoopActionConfig>
+{
+    public override string? HelpText    => Loc.Get("LoopActions.Shop.Help");
+    public override string  OverlayName => Loc.Get("Overlay.Button.Shop");
+
+    public override ExternalPlugin RequiredPlugins { get; } = ExternalPlugin.Knightshopper;
+
+    [JsonProperty] public Knightshopper_IPCSubscriber.CurrencyId Currency { get; set; } = Knightshopper_IPCSubscriber.CurrencyId.Tomestone;
+
+    public override void OnGuiSettings()
+    {
+        Knightshopper_IPCSubscriber.CurrencyId currency = this.Currency;
+        if(ImGuiEx.EnumCombo(Loc.Get("LoopActions.Shop.CurrencySelection"), ref currency, Enum.GetValues<Knightshopper_IPCSubscriber.CurrencyId>().ToDictionary(ci => ci, ci => ci.ToCustomString())))
+        {
+            this.Currency = currency;
+            ConfigurationProfileV2.Save();
+        }
+    }
+}
+
 #endregion
 
 #region Custom
@@ -800,13 +833,18 @@ public class RetireLoopActionConfig : LoopActionConfig<RetireLoopActionConfig>
     public override string OverlayName => Loc.Get("Overlay.Button.Retire");
 
     [JsonProperty] public RetireLocation RetireLocationEnum { get; set; } = RetireLocation.Inn;
+    [JsonProperty] public bool AdjustForDutyModes { get; set; } = true;
 
     protected override void RunInternal(ref bool queue)
     {
-        Plugin.taskManager.Enqueue(() => Svc.Log.Debug($"Retire Between Loop Action"));
+        if (this.AdjustForDutyModes && Configuration.Meta.DutyModeEnum is DutyMode.Crucible)
+            return;
+
+        Plugin.taskManager.Enqueue(() => ADLogging.Debug($"Retire Between Loop Action"));
 
         switch (this.RetireLocationEnum)
         {
+            case { } when this.AdjustForDutyModes && Configuration.Meta.DutyModeEnum is DutyMode.Squadron:
             case RetireLocation.GC_Barracks:
                 Plugin.taskManager.Enqueue(() => GotoBarracksHelper.Invoke(), "Loop-GotoBarracksInvoke");
                 break;
@@ -820,7 +858,7 @@ public class RetireLoopActionConfig : LoopActionConfig<RetireLoopActionConfig>
             case RetireLocation.Personal_Home:
             case RetireLocation.FC_Estate:
             default:
-                Svc.Log.Info($"{(Housing)this.RetireLocationEnum} {this.RetireLocationEnum}");
+                ADLogging.Info($"{(Housing)this.RetireLocationEnum} {this.RetireLocationEnum}");
                 Plugin.taskManager.Enqueue(() => GotoHousingHelper.Invoke((Housing)this.RetireLocationEnum), "Loop-GotoHousingInvoke");
                 break;
         }
@@ -844,7 +882,7 @@ public class RetireLoopActionConfig : LoopActionConfig<RetireLoopActionConfig>
 
                 ImGuiHelper.EndUnconditionally? x = retireLocation is RetireLocation.FC_Estate or RetireLocation.Personal_Home or RetireLocation.Lifestream_Auto ? ImGuiHelper.RequiresPlugin(ExternalPlugin.Lifestream, "LoopActionRetireEnum", inline: true) : null;
 
-                if (ImGui.Selectable(retireLocation.ToLocalizedString() + (disabled ? Loc.Get("LoopActions.Retire.LifestreamNotRegistered") : string.Empty), this.RetireLocationEnum == retireLocation))
+                if (ImGui.Selectable(retireLocation.ToLocalizedString() + (disabled ? " | " + Loc.Get("LoopActions.Retire.LifestreamNotRegistered") : string.Empty), this.RetireLocationEnum == retireLocation))
                 {
                     this.RetireLocationEnum = retireLocation;
                     ConfigurationProfileV2.Save();
@@ -855,6 +893,15 @@ public class RetireLoopActionConfig : LoopActionConfig<RetireLoopActionConfig>
 
             ImGui.EndCombo();
         }
+        ImGui.PopItemWidth();
+
+        bool adjustForDutyModes = this.AdjustForDutyModes;
+        if (ImGui.Checkbox(Loc.Get("LoopActions.Retire.AdjustForDutyModes"), ref adjustForDutyModes))
+        {
+            this.AdjustForDutyModes = adjustForDutyModes;
+            ConfigurationProfileV2.Save();
+        }
+        ImGuiComponents.HelpMarker(Loc.Get("LoopActions.Retire.AdjustForDutyModesHelp"));
     }
 }
 
@@ -909,7 +956,7 @@ public class ConsumeItemsLoopActionConfig : LoopActionConfig<ConsumeItemsLoopAct
 
     protected override void RunInternal(ref bool queue)
     {
-        Plugin.taskManager.Enqueue(() => Svc.Log.Debug($"AutoConsume Action"));
+        Plugin.taskManager.Enqueue(() => ADLogging.Debug($"AutoConsume Action"));
         this.AutoConsumeItemsList.Each(x =>
         {
             bool isAvailable = InventoryHelper.IsItemAvailable(x.Value.ItemId, x.Value.CanBeHq);
@@ -1026,7 +1073,7 @@ public class ExecuteCommandsLoopActionConfig : LoopActionConfig<ExecuteCommandsL
 
     protected override void RunInternal(ref bool queue)
     {
-        Plugin.taskManager.Enqueue(() => Svc.Log.Debug($"ExecutingCommandsPreLoop, executing {this.CustomCommands.Count} commands"));
+        Plugin.taskManager.Enqueue(() => ADLogging.Debug($"ExecutingCommandsPreLoop, executing {this.CustomCommands.Count} commands"));
         this.CustomCommands.Each(x => Plugin.taskManager.Enqueue(() => Chat.ExecuteCommand(x), "Run-ExecuteCommands"));
     }
 
@@ -1196,17 +1243,18 @@ public class PlaylistSwitchLoopActionConfig : LoopActionConfig<PlaylistSwitchLoo
             return;
 
         PlaylistEntry? currentEntry = Plugin.PlaylistCurrentEntry;
-        if (currentEntry != null && ++currentEntry.curCount < currentEntry.count)
+        if (currentEntry != null && ++currentEntry.curCount < currentEntry.count && !currentEntry.TerminationConfig.ShouldStop)
         {
-            Svc.Log.Debug($"repeating the duty once more: {currentEntry.curCount + 1} of {currentEntry.count}");
+            ADLogging.Debug($"repeating the duty once more: {currentEntry.curCount + 1} of {currentEntry.count}");
         }
         else
         {
-            Svc.Log.Debug("next playlist entry");
+            ADLogging.Debug("next playlist entry");
             Plugin.playlistIndex++;
+
             if (Plugin.playlistIndex >= Plugin.PlaylistCurrent.Entries.Count)
             {
-                Svc.Log.Debug("playlist done");
+                ADLogging.Debug("playlist done");
                 queue                = false;
                 Plugin.playlistIndex = 0;
             }
@@ -1214,7 +1262,7 @@ public class PlaylistSwitchLoopActionConfig : LoopActionConfig<PlaylistSwitchLoo
             {
                 Plugin.PlaylistCurrentEntry!.curCount = 0;
 
-                Svc.Log.Debug($"entry with gearset {Plugin.PlaylistCurrentEntry.gearset}");
+                ADLogging.Debug($"entry with gearset {Plugin.PlaylistCurrentEntry.gearset}");
 
                 if (Plugin.PlaylistCurrentEntry.gearset.HasValue && RaptureGearsetModule.Instance()->IsValidGearset(Plugin.PlaylistCurrentEntry.gearset.Value))
                 {

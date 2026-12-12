@@ -14,6 +14,7 @@ namespace AutoDuty.Data
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using Configurations;
     using ECommons.DalamudServices;
 
     public class Classes
@@ -113,7 +114,20 @@ namespace AutoDuty.Data
 
             public List<string> Arguments { get; set; } = [];
 
+            /// <summary>
+            /// Will skip the action if this is not fulfilled on initial check
+            /// </summary>
             public List<PathActionCondition> Conditions { get; set; } = [];
+
+            /// <summary>
+            /// Will abort action if this is not fulfilled
+            /// </summary>
+            public List<PathActionCondition> ConditionsWhile { get; set; } = [];
+
+            /// <summary>
+            /// Won't leave action till this is fulfilled.
+            /// </summary>
+            public List<PathActionCondition> ConditionsUntil { get; set; } = [];
 
             public string Note { get; set; } = string.Empty;
             public PathActionFlags Flags { get; set; } = PathActionFlags.None;
@@ -250,7 +264,6 @@ namespace AutoDuty.Data
                 {
                     if (value != this.id)
                     {
-                        Svc.Log.Debug(ContentPathsManager.DictionaryPaths.Count.ToString());
                         this.Path    = null;
                         this.content = null;
                     }
@@ -284,6 +297,11 @@ namespace AutoDuty.Data
                 get => field ??= ContentPathsManager.DictionaryPaths[this.id].SelectPath(out _)!.FileName;
                 set;
             }
+
+
+            [JsonIgnore] public bool terminationConfigOpen = false;
+
+            public              ConfigurationProfileV2.LoopConfig.TerminationConfig TerminationConfig { get; set; } = new(null);
 
             public int count    = 1;
             public int curCount = 0;

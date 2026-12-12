@@ -4,7 +4,6 @@ namespace ECommons.IPC.Subscribers.SomethingNeedDoing;
 
 using EzIpcManager;
 
-// gap-fill from NightmareXIV/ECommons.IPC ebb5baa9 (single-file B-dep gap-fill, CLAUDE.md sec 4 step 7)
 public sealed class SomethingNeedDoingIPC : IPCBase
 {
     public SomethingNeedDoingIPC()

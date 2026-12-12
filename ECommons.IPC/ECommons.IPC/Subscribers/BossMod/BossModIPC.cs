@@ -40,8 +40,5 @@ public sealed class BossModIPC : IPCBase
     [EzIPC("Presets.ClearActive")] public Func<bool> Presets_ClearActive { get; private set; }
     [EzIPC("Presets.GetForceDisabled")] public Func<bool> Presets_GetForceDisabled { get; private set; }
     [EzIPC("Presets.SetForceDisabled")] public Func<bool> Presets_SetForceDisabled { get; private set; }
-    // porting-note: walk-back ECommons EzIPC.Init only handles Action / Func<...> generic delegates;
-    // a custom delegate type (AddTransientStrategyDelegate) hits GetGenericTypeDefinition() on a
-    // non-generic Type and throws. Convert to Func<...,bool> with the same signature.
-    [EzIPC("Presets.AddTransientStrategy")] public Func<string, string, string, string, bool> Presets_AddTransientStrategy { get; private set; }
+    [EzIPC("Presets.AddTransientStrategy")] public Delegates.AddTransientStrategyDelegate Presets_AddTransientStrategy { get; private set; }
 }

@@ -1,3 +1,4 @@
+using AutoDuty.Logging;
 namespace AutoDuty.Helpers
 {
     using System;
@@ -9,6 +10,7 @@ namespace AutoDuty.Helpers
     using ECommons.GameFunctions;
     using ECommons.PartyFunctions;
     using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
+    using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
     public static class PartyHelper
     {
@@ -85,7 +87,7 @@ namespace AutoDuty.Helpers
             else if (!members.Any(x => !x.Struct()->IsDead() && x.Struct()->InCombat))
                 partyInCombat = false;
 
-            Svc.Log.Debug("InCombatCheck: " + partyInCombat);
+            ADLogging.Debug("InCombatCheck: " + partyInCombat);
 
             partyCombatCheckTime = DateTime.Now;
 
