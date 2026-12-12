@@ -2215,7 +2215,9 @@ public sealed class AutoDuty : IDalamudPlugin
         try { if (MultiboxUtility.Config != null) MultiboxUtility.Config.MultiBox = false; } catch { }
         Svc.Framework.Update             -= this.Framework_Update;
         Svc.Framework.Update             -= SchedulerHelper.ScheduleInvoker;
-        InstanceContentCrucible.Dispose();
+        // porting-note(api13): first touch of InstanceContentCrucible runs its static ctor, whose 7.5 Crucible sigs
+        // are absent on TC 7.20 -- unguarded, it aborted the rest of Dispose and leaked a hook.
+        try { InstanceContentCrucible.Dispose(); } catch (Exception ex) { Svc.Log?.Warning($"Dispose InstanceContentCrucible: {ex.Message}"); }
         FileHelper.FILESYSTEM_WATCHER?.Dispose();
         FileHelper.fileWatcher?.Dispose();
         this.windowSystem?.RemoveAllWindows();
