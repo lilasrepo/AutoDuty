@@ -170,7 +170,7 @@
       "Step5TCP": "步驟 5: 在客戶端上，可以更改伺服器位址以連線到其他電腦的主機。",
       "UACWarning": "UAC 可能會要求您允許網路存取權限",
       "Step6": "步驟 6: 先在主機上勾選 [多開同步]",
-      "Step7": "步驟 7: 在 3 個客戶端上勾選 [多開同步]。下方將顯示它們的當前資訊。如果顯示「無資訊」，表示它們未連線",
+      "Step7": "步驟 7: 在 3 個客戶端上勾選 [多開同步]。下方將顯示它們的目前資訊。如果顯示「無資訊」，表示它們未連線",
       "Step8": "步驟 8: 在主機上選擇您要執行的副本和次數，點擊執行。",
       "TransportType": "傳輸類型",
       "TransportTypeHelp": "命名管道: 網路連線能力取決於系統設定。\nTCP: 網路連線能力取決於防火牆設定。\n在大多數情況下，命名管道無需更改即可運作。",
@@ -225,11 +225,11 @@
         "Kugane": "黃金港",
         "The_Doman_Enclave": "多瑪飛地",
         "The_Crystarium": "水晶都",
-        "Eulmore": "游末邦",
+        "Eulmore": "遊末邦",
         "Old_Sharlayan": "舊薩雷安",
         "Radz_at_Han": "拉札罕",
         "Tuliyollal": "圖萊尤拉",
-        "Nexus_Arcade": "九號解決方案"
+        "Nexus_Arcade": "聯合商城"
       },
       "SalvageItemCategory": {
         "InventoryEquipment": "背包: 裝備",
@@ -279,13 +279,13 @@
         "Machinist": "機工士",
         "Dancer": "舞者",
         "Black_Mage": "黑魔道士",
-        "Summoner": "召喚師",
+        "Summoner": "召喚士",
         "Red_Mage": "赤魔道士",
         "Pictomancer": "繪靈法師",
         "Blue_Mage": "青魔道士"
       },
       "MultiModeType": {
-        "Retainers": "雇員",
+        "Retainers": "僱員",
         "Submersibles": "潛水艇",
         "Everything": "全部"
       },

@@ -1,0 +1,75 @@
+{
+ "_comment": "TC-only wording fixes to upstream zh-TW (tcloc.py fix_tree)",
+ "fixes": [
+  {
+   "file": "AutoDuty/Localization/zh-TW/ConfigTab.json",
+   "find": "\"Step7\": \"步驟 7: 在 3 個客戶端上勾選 [多開同步]。下方將顯示它們的當前資訊。如果顯示「無資訊」，表示它們未連線\",",
+   "replace": "\"Step7\": \"步驟 7: 在 3 個客戶端上勾選 [多開同步]。下方將顯示它們的目前資訊。如果顯示「無資訊」，表示它們未連線\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/ConfigTab.json",
+   "find": "\"Eulmore\": \"游末邦\",",
+   "replace": "\"Eulmore\": \"遊末邦\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/ConfigTab.json",
+   "find": "\"Nexus_Arcade\": \"九號解決方案\"",
+   "replace": "\"Nexus_Arcade\": \"聯合商城\""
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/ConfigTab.json",
+   "find": "\"Summoner\": \"召喚師\",",
+   "replace": "\"Summoner\": \"召喚士\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/ConfigTab.json",
+   "find": "\"Retainers\": \"雇員\",",
+   "replace": "\"Retainers\": \"僱員\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/LoopActions.json",
+   "find": "\"GearSourceHelp\": \"原版 - 僅使用兵装庫(Armory Chest)裝備\\n裝備管理器 - 調用 Gearsetter，可將淘汰裝備移至背包\\n造型師 - 使用 Stylist 插件設置\",",
+   "replace": "\"GearSourceHelp\": \"原版 - 僅使用兵裝庫(Armory Chest)裝備\\n裝備管理器 - 呼叫 Gearsetter，可將淘汰裝備移至背包\\n造型師 - 使用 Stylist 插件設定\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/LoopActions.json",
+   "find": "\"SelfHelp\": \"使用暗物質自行修理 (需要對應等級的生產職業)\",",
+   "replace": "\"SelfHelp\": \"使用黑暗物質自行修理 (需要對應等級的生產職業)\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/LoopActions.json",
+   "find": "\"PreferredRepairNPCHelp\": \"建議將修理 NPC 與傳喚鈴以及返回位置（如可能）設置在同一地點\",",
+   "replace": "\"PreferredRepairNPCHelp\": \"建議將修理 NPC 與傳喚鈴以及返回位置（如可能）設定在同一地點\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/LoopActions.json",
+   "find": "\"PreferredSummoningBellHelp\": \"無論選擇哪個位置，如果你當前所在地有傳喚鈴，將優先前往該位置\",",
+   "replace": "\"PreferredSummoningBellHelp\": \"無論選擇哪個位置，如果你目前所在地有傳喚鈴，將優先前往該位置\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/LoopActions.json",
+   "find": "\"CurrentGearset\": \"當前套裝\",",
+   "replace": "\"CurrentGearset\": \"目前套裝\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/LoopActions.json",
+   "find": "\"AutoConsumeHelp\": \"AutoDuty 將在運行時和每次循環間使用這些物品（如果狀態不存在）\",",
+   "replace": "\"AutoConsumeHelp\": \"AutoDuty 將在執行時和每次循環間使用這些物品（如果狀態不存在）\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/LoopActions.json",
+   "find": "\"IgnoreStatusHelp\": \"AutoDuty 將在運行時和每次循環間始終使用這些物品（即使狀態已存在）\",",
+   "replace": "\"IgnoreStatusHelp\": \"AutoDuty 將在執行時和每次循環間始終使用這些物品（即使狀態已存在）\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/MainTab.json",
+   "find": "\"Variant\": \"異聞迷宮\",",
+   "replace": "\"Variant\": \"多變迷宮\","
+  },
+  {
+   "file": "AutoDuty/Localization/zh-TW/Overlay.json",
+   "find": "\"AutoRetainer\": \"雇員\",",
+   "replace": "\"AutoRetainer\": \"僱員\","
+  }
+ ]
+}
