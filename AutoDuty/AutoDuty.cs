@@ -305,7 +305,7 @@ public sealed class AutoDuty : IDalamudPlugin
     public DutyDataTemporary? DutyData { get; set; } = new();
 
     public AutoDuty()
-    {
+    { TcMenu.Init(PluginInterface);
         try
         {
             Plugin = this;

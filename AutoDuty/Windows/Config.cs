@@ -1,4 +1,4 @@
-﻿using AutoDuty.Helpers;
+using AutoDuty.Helpers;
 using AutoDuty.IPC;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -442,6 +442,25 @@ public static class ConfigTab
                         }
                     }
                 }
+
+                if (ImGui.CollapsingHeader("Objects"))
+                {
+                    ImGui.Indent();
+
+                    foreach (IGameObject gameObject in Svc.Objects.OrderBy(obj => obj.YalmDistanceX))
+                    {
+                        unsafe
+                        {
+                            ImGui.Text($"Object: {gameObject.Name} (ID: {gameObject.ObjectId}): {gameObject.YalmDistanceX}y {gameObject.DataId} {gameObject.Struct()->EventState}");
+                            ImGui.SameLine();
+                            if(ImGuiEx.IconButton(FontAwesomeIcon.Copy, "CopyId" + gameObject.DataId))
+                                ImGui.SetClipboardText(gameObject.DataId.ToString());
+                        }
+                    }
+
+                    ImGui.Unindent();
+                }
+
 
                 if (ImGui.CollapsingHeader("XBM"))
                 {

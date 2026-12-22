@@ -1,0 +1,16 @@
+{
+  "project": "AutoDuty",
+  "hook": {
+    "file": "AutoDuty/AutoDuty.cs",
+    "after": "public AutoDuty()\n    {",
+    "expr": "PluginInterface"
+  },
+  "Punchline": {
+    "en": "AutoDuty",
+    "zh": "自動完成副本"
+  },
+  "Description": {
+    "en": "A plugin to run dungeons for you with Trust, Duty Support, Squadrons, Variants, and Regular, Requires BossMod, vnavmesh and a Rotation Plugin (Wrath Combo, BossMod AutoRotation, or RotationSolverReborn)",
+    "zh": "自動完成副本，支援親信戰友、任務輔助、冒險者分隊、多變迷宮與一般副本。需要 BossMod、vnavmesh，以及一個自動循環 plugin（Wrath Combo、BossMod 自動循環或 RotationSolverReborn）。"
+  }
+}
