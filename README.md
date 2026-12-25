@@ -1,63 +1,64 @@
-# AutoDuty（繁中移植版 · TC13） / Traditional-Chinese Port
+# AutoDuty（繁中服移植版）
 
-> 自動幫你跑副本。<br>
-> Runs dungeons for you.
+自動完成副本，支援親信戰友、任務輔助、冒險者分隊、多變迷宮與一般副本。
 
-**繁體中文**：這是 **[AutoDuty](https://github.com/erdelf/AutoDuty)** 的繁體中文客戶端移植版，對應 **FFXIV 7.20 / yanmucorp Dalamud API13（.NET 9）**。本專案僅做相容性移植，**非官方、非原作維護**；所有原始功能與設計著作權歸原作者 **Herculezz、erdelf**。
+這是 [erdelf/AutoDuty](https://github.com/erdelf/AutoDuty) 的非官方移植版，供繁體中文版 FFXIV 使用。所有插件的安裝方式和說明請看[插件總覽](https://github.com/lilasrepo/DalamudPlugins#readme)。
 
-**English**: A Traditional-Chinese-client port of **[AutoDuty](https://github.com/erdelf/AutoDuty)** targeting **FFXIV 7.20 / yanmucorp Dalamud API13 (.NET 9)**. Compatibility port only — **unofficial and not maintained by the original author**. All original work © **Herculezz, erdelf**.
+## 功能
+
+- 自動尋路並完成整個副本
+- 可設定重複次數
+- 可在每輪之間處理修理、分解、僱員等雜務
+
+## 搭配的插件
+
+| 插件 | 用途 | 必要 |
+|---|---|---|
+| [Boss Mod](https://github.com/lilasrepo/ffxiv_bossmod) | 處理首領機制 | 是 |
+| [vnavmesh](https://github.com/lilasrepo/ffxiv_navmesh) | 自動尋路 | 是 |
+| [Wrath Combo](https://github.com/lilasrepo/WrathCombo) 或 Boss Mod 內建的自動循環 | 自動施放技能，擇一即可 | 是 |
+
+## 安裝
+
+1. 在遊戲內輸入 `/xlsettings`，切到「實驗性功能」分頁。
+2. 在「自訂插件存放庫」貼上下面的網址，按 **+**，再儲存。
+
+   ```
+   https://raw.githubusercontent.com/lilasrepo/DalamudPlugins/main/pluginmaster.json
+   ```
+
+3. 輸入 `/xlplugins`，搜尋 **AutoDuty** 並安裝。
+
+## 使用方式
+
+先裝好需要搭配的插件，再輸入 `/ad` 開啟視窗，選擇副本後開始。
+
+| 指令 | 說明 |
+|---|---|
+| `/ad` | 開啟主視窗（也可以用 `/autoduty`） |
+| `/ad cfg` | 開啟設定 |
+| `/ad start` | 人在副本裡時開始執行 |
+| `/ad stop` | 全部停止 |
+| `/ad pause` | 暫停 |
+| `/ad resume` | 繼續 |
+| `/ad overlay` | 開啟懸浮視窗 |
+
+## 繁中版差異
+
+- 「執行時停用 3D 渲染」選項沒有作用。
+- 介面語言要在插件自己的設定裡選，不會跟著 Dalamud 切換：選「zh-TW」。
+
+## 問題回報
+
+請到 [DalamudPlugins 的 Issues](https://github.com/lilasrepo/DalamudPlugins/issues) 回報，**不要回報給原作者**。
+
+## 原作者與授權
+
+- 原作者：Herculezz、erdelf
+- 原始 repo：[erdelf/AutoDuty](https://github.com/erdelf/AutoDuty)
+- 授權依原始 repo 為準，著作權屬於原作者。
+- 使用第三方插件可能違反遊戲規範，請自行評估並承擔風險。
 
 ---
 
-## 這是什麼 / About
-
-自動帶你跑副本，支援盟友作戰（Trust）、隨從支援（Duty Support）、小隊（Squadron）、異聞副本（Variant）與一般副本，會自動尋路、戰鬥、推王。
-
-Automatically runs duties for you — Trust, Duty Support, Squadrons, Variants and regular dungeons — handling navigation, combat and bosses.
-
-## 需要的前置插件 / Required plugins
-
-本插件需要以下插件才能運作（本插件庫皆提供 TC13 版）：<br>
-This plugin requires the following (all available as TC13 builds in this repo):
-
-- **Boss Mod (TC13)** — 戰鬥處理 / combat
-- **vnavmesh (TC13)** — 自動尋路 / navigation
-- 一個循環插件（擇一）/ a rotation plugin (one of): **Wrath Combo (TC13)**、BossMod AutoRotation、RotationSolverReborn
-
-## 安裝 / Installation
-
-**繁體中文**
-1. 使用 **XIVTCLauncher** 啟動繁體中文客戶端。
-2. 遊戲內輸入 `/xlsettings` → 切到 **Experimental** 分頁 → **Custom Plugin Repositories（自訂插件庫）**。
-3. 貼上下列網址並按 **+** 儲存：
-   ```
-   https://raw.githubusercontent.com/lilasrepo/DalamudPlugins/main/pluginmaster.json
-   ```
-4. 輸入 `/xlplugins`，搜尋 **AutoDuty (TC13)** → 安裝 → 啟用。
-
-**English**
-1. Launch the Traditional-Chinese client with **XIVTCLauncher**.
-2. In-game, type `/xlsettings` → **Experimental** tab → **Custom Plugin Repositories**.
-3. Add this URL and save with **+**:
-   ```
-   https://raw.githubusercontent.com/lilasrepo/DalamudPlugins/main/pluginmaster.json
-   ```
-4. Type `/xlplugins`, search **AutoDuty (TC13)** → Install → Enable.
-
-## 對應版本 / Compatibility
-
-| 項目 / Item | 版本 / Version |
-|---|---|
-| 遊戲 / Game | FFXIV 7.20（繁中客戶端 / TC client） |
-| Dalamud | yanmucorp API13（.NET 9） |
-| 移植自上游 / Ported from upstream | v0.0.0.311 |
-
-## 原作與授權 / Credits & License
-
-本專案 fork 自 **[erdelf/AutoDuty](https://github.com/erdelf/AutoDuty)**，授權沿用上游；所有原始功能著作權歸 **Herculezz、erdelf**。<br>
-Forked from **[erdelf/AutoDuty](https://github.com/erdelf/AutoDuty)**. License follows upstream; all original work © **Herculezz, erdelf**.
-
-## 免責聲明 / Disclaimer
-
-第三方插件，使用風險自負。**移植相關問題請回報到本 repo 的 Issues，請勿打擾上游原作者。**<br>
-Third-party plugin — use at your own risk. **For port-specific issues please open an Issue here; do not contact the upstream author.**
+**English**: Unofficial port of [erdelf/AutoDuty](https://github.com/erdelf/AutoDuty) for the Traditional Chinese FFXIV client. All original work belongs to its authors. Please report problems with this port [here](https://github.com/lilasrepo/DalamudPlugins/issues), not to the original authors.
