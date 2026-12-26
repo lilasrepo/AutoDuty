@@ -26,7 +26,7 @@ namespace AutoDuty.Helpers
         internal override void Start()
         {
             if (!AutoRetainer_IPCSubscriber.IsEnabled)
-                ADLogging.Info("GC Turnin Requires AutoRetainer plugin. Get @ https://love.puni.sh/ment.json");
+                ADLogging.Info("GC Turnin Requires AutoRetainer plugin. Get @ https://github.com/lilasrepo/AutoRetainer");
             else if (PlayerHelper.GetGrandCompanyRank() <= 5)
                 ADLogging.Info("GC Turnin requires GC Rank 6 or Higher");
             else

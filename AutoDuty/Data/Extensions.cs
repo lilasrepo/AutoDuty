@@ -156,7 +156,13 @@ namespace AutoDuty.Data
 
         extension(ExternalPlugin plugin)
         {
-            public (string url, string name) GetExternalPluginData() =>
+            public (string url, string name) GetExternalPluginData()
+            {
+                (string url, string name) = plugin.GetUpstreamPluginData();
+                return (LilasRepo.Redirect(name, url), name);
+            }
+
+            private (string url, string name) GetUpstreamPluginData() =>
                 plugin switch
                 {
                     ExternalPlugin.vnav => (@"https://puni.sh/api/repository/veyn", "vnavmesh"),

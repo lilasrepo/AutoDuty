@@ -34,7 +34,7 @@ namespace AutoDuty.Helpers
                 return;
             this.DebugLog("AutoRetainerHelper.Invoke");
             if (!AutoRetainer_IPCSubscriber.IsEnabled)
-                ADLogging.Info("AutoRetainer requires a plugin, visit https://puni.sh/plugin/AutoRetainer for more info");
+                ADLogging.Info("AutoRetainer requires a plugin, visit https://github.com/lilasrepo/AutoRetainer for more info");
             else if (State != ActionState.Running) 
                 base.Start();
         }

@@ -28,9 +28,9 @@ namespace AutoDuty.Helpers
             this.DebugLog(this.DisplayName + ".Invoke");
 
             if (!AutoRetainer_IPCSubscriber.IsEnabled)
-                ADLogging.Info("AutoRetainer functionality requires AutoRetainer, visit https://puni.sh/plugin/AutoRetainer for more info");
+                ADLogging.Info("AutoRetainer functionality requires AutoRetainer, visit https://github.com/lilasrepo/AutoRetainer for more info");
             else if(!Lifestream_IPCSubscriber.IsEnabled)
-                ADLogging.Info("AutoRetainer MultiMode functionality requires Lifestream, visit https://github.com/NightmareXIV/Lifestream for more info");
+                ADLogging.Info("AutoRetainer MultiMode functionality requires Lifestream, visit https://github.com/lilasrepo/Lifestream for more info");
             else if (InventoryManager.Instance()->GetEmptySlotsInBag() <= 1)
                 this.DebugLog("Not enough inventory space, skipping");
             else if (State != ActionState.Running)

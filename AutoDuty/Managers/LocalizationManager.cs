@@ -75,7 +75,7 @@ internal static class LocalizationManager
                     switch (kvp.Value)
                     {
                         case string str:
-                            target[key] = str;
+                            target[key] = Data.LilasRepo.RewriteText(str);
                             break;
                         case JObject obj:
                             FlattenJson(obj.ToObject<Dictionary<string, object>>()!, key, target);

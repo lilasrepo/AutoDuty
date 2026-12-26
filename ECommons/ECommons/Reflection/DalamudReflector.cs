@@ -142,7 +142,7 @@ public static class DalamudReflector
                 Svc.PluginInterface.GetType().Assembly
                     .GetType("Dalamud.Plugin.Internal.Types.PluginRepository")!,
                 happyHttpClient, masterURL, true);
-            await pluginRepository.Call<Task>("ReloadAsync", []);
+            await pluginRepository.Call<Task>("ReloadPluginMasterAsync", []);
 
             var pluginMaster = pluginRepository!.GetType()
                 .GetProperty("PluginMaster")!
